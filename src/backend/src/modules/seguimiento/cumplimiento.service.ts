@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+import { habilitarTramos } from '../finanzas/habilitacion-tramos';
 import { cumplimientoIov, promedioPonderado, valorActualIov } from './utils/cumplimiento';
 
 /**
- * SGP-95: guarda el % de cumplimiento de indicadores, resultados y proyectos.
+ * SGP-95: guarda el % de cumplimiento de indicadores, resultados y proyectos; al final habilita los
+ * tramos de desembolso que ya cumplen sus condiciones (SGP-84).
  * Se recalcula en cadena (indicador → resultado → proyecto) cuando se aprueba un avance o cuando cambian
  * la línea base, la meta o los pesos. Cada nivel bloquea su fila para que dos aprobaciones simultáneas
  * no se pisen.
@@ -58,6 +60,8 @@ export class CumplimientoService {
         [proyectoId],
       );
       await q.query(`UPDATE proyectos SET cumplimiento_pct = $2 WHERE id = $1`, [proyectoId, promedioPonderado(resultados.map(numeros))]);
+      // SGP-84 (CP-30): con el cumplimiento nuevo, se habilitan en orden los tramos cuyas condiciones ya se cumplen
+      await habilitarTramos(q, proyectoId);
     });
   }
 

@@ -12,6 +12,7 @@ export async function borrarProyectosDePrueba(ds: DataSource, prefijo: string): 
 
   const deResultados = `SELECT id FROM resultados WHERE proyecto_id = ANY($1)`;
   if (!(await borrarAvances(ds, ids, deResultados))) return;
+  if (!(await borrarTramos(ds, ids))) return;
   await ds.query(`DELETE FROM tareas WHERE actividad_id IN (SELECT id FROM actividades WHERE resultado_id IN (${deResultados}))`, [ids]);
   await ds.query(`DELETE FROM actividades WHERE resultado_id IN (${deResultados})`, [ids]); // las sesiones se van en cascada
   await ds.query(`DELETE FROM iov WHERE resultado_id IN (${deResultados})`, [ids]);
@@ -42,6 +43,27 @@ async function borrarAvances(ds: DataSource, ids: string[], deResultados: string
     return true;
   } catch (e) {
     console.warn(`No se pudieron borrar los avances de prueba (${e instanceof Error ? e.message : String(e)}); los proyectos de prueba quedan en la base.`);
+    return false;
+  }
+}
+
+/**
+ * SGP-84: un tramo habilitado (y sus condiciones) no se puede borrar (triggers trg_tramo_editable y
+ * trg_condicion_editable); para limpiar se desactivan solo dentro de la transacción.
+ */
+async function borrarTramos(ds: DataSource, ids: string[]): Promise<boolean> {
+  try {
+    await ds.transaction(async (m) => {
+      await m.query(`ALTER TABLE tramo_condiciones DISABLE TRIGGER trg_condicion_editable`);
+      await m.query(`ALTER TABLE tramos DISABLE TRIGGER trg_tramo_editable`);
+      await m.query(`DELETE FROM tramo_condiciones WHERE tramo_id IN (SELECT id FROM tramos WHERE proyecto_id = ANY($1))`, [ids]);
+      await m.query(`DELETE FROM tramos WHERE proyecto_id = ANY($1)`, [ids]);
+      await m.query(`ALTER TABLE tramos ENABLE TRIGGER trg_tramo_editable`);
+      await m.query(`ALTER TABLE tramo_condiciones ENABLE TRIGGER trg_condicion_editable`);
+    });
+    return true;
+  } catch (e) {
+    console.warn(`No se pudieron limpiar los tramos de prueba: ${(e as Error).message}`);
     return false;
   }
 }

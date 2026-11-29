@@ -6,6 +6,7 @@ import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, ref, watch } from 'vue';
 import { obtenerMarcoLogico, type ArbolMarcoLogico } from '@/api/marcoLogico';
+import type { Desembolso } from '@/api/finanzas';
 import { eliminarTramo, listarTramos, type EstadoTramo, type Tramo, type TramosProyecto } from '@/api/tramos';
 import { mensajeDeError } from '@/utils/errores';
 import { formatoFecha, formatoMonto, formatoNumero } from '@/utils/formato';
@@ -15,7 +16,9 @@ import TramoDialog from './TramoDialog.vue';
  * SGP-84: tramos de desembolso de un proyecto. Cada tramo muestra su monto, su fecha prevista y sus
  * condiciones con el cumplimiento actual frente al umbral; el sistema los habilita solo, en orden.
  */
-const props = defineProps<{ proyectoId: string; puedeEditar: boolean }>();
+const props = withDefaults(defineProps<{ proyectoId: string; puedeEditar: boolean; desembolsos?: Desembolso[] }>(), { desembolsos: () => [] });
+/** SGP-117: el administrador registra el desembolso de un tramo habilitado; cualquiera abre su comprobante. */
+const emit = defineEmits<{ desembolsar: [tramo: Tramo]; comprobante: [documentoId: string] }>();
 const toast = useToast();
 const confirm = useConfirm();
 
@@ -48,6 +51,8 @@ const cerrado = computed(() => datos.value?.proyecto.estado === 'CERRADO');
 const editable = computed(() => props.puedeEditar && !cerrado.value);
 
 /** El primer tramo pendiente es el que se evalúa; los de detrás esperan a que pase. */
+const desembolsoDe = (tramoId: string) => props.desembolsos.find((d) => d.tramo.id === tramoId) ?? null;
+
 const primerPendiente = computed(() => datos.value?.tramos.find((t) => t.estado === 'PENDIENTE')?.numero ?? null);
 
 const ESTADOS: Record<EstadoTramo, { label: string; clases: string; icono: string }> = {
@@ -86,6 +91,7 @@ function pedirEliminar(t: Tramo) {
     },
   });
 }
+defineExpose({ cargar });
 </script>
 
 <template>
@@ -224,6 +230,15 @@ function pedirEliminar(t: Tramo) {
                 :class="[ESTADOS[t.estado].icono, 'text-[11px]']"
                 aria-hidden="true"
               />{{ ESTADOS[t.estado].label }}</span>
+              <Button
+                v-if="editable && t.estado === 'HABILITADO'"
+                label="Registrar desembolso"
+                icon="pi pi-wallet"
+                size="small"
+                class="ml-2"
+                data-test="registrar-desembolso"
+                @click="emit('desembolsar', t)"
+              />
               <template v-if="editable && t.estado === 'PENDIENTE'">
                 <Button
                   icon="pi pi-pencil"
@@ -250,6 +265,25 @@ function pedirEliminar(t: Tramo) {
             </div>
           </div>
 
+          <div
+            v-if="desembolsoDe(t.id)"
+            class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800"
+            data-test="desembolso-tramo"
+          >
+            <span>
+              Recibido <strong class="tabular-nums">{{ formatoMonto(desembolsoDe(t.id)!.monto) }}</strong>
+              el {{ formatoFecha(desembolsoDe(t.id)!.fecha) }} · registró {{ desembolsoDe(t.id)!.registradoPor.nombre }}
+            </span>
+            <Button
+              v-if="desembolsoDe(t.id)!.comprobante"
+              label="Comprobante"
+              icon="pi pi-file"
+              size="small"
+              text
+              data-test="ver-comprobante-desembolso"
+              @click="emit('comprobante', desembolsoDe(t.id)!.comprobante!.id)"
+            />
+          </div>
           <div class="mt-3 border-t border-slate-100 pt-3">
             <p
               v-if="!t.condiciones.length"

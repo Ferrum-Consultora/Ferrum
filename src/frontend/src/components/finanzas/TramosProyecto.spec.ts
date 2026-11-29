@@ -25,9 +25,9 @@ const DATOS: Datos = {
   ],
 };
 
-async function montar(puedeEditar = true) {
+async function montar(puedeEditar = true, desembolsos: unknown[] = []) {
   const w = mount(TramosProyecto, {
-    props: { proyectoId: 'p', puedeEditar },
+    props: { proyectoId: 'p', puedeEditar, desembolsos: desembolsos as never },
     global: { plugins: [PrimeVue], stubs: { TramoDialog: { props: ['tramo', 'visible'], template: '<div data-test="dialogo">{{ tramo?.numero ?? "nuevo" }} {{ visible }}</div>' } } },
   });
   await flushPromises();
@@ -89,5 +89,22 @@ describe('TramosProyecto (SGP-84)', () => {
     const w = await montar();
     expect(w.get('[data-test="sin-presupuesto"]').text()).toContain('presupuesto');
     expect(w.find('[data-test="nuevo-tramo"]').exists()).toBe(false);
+  });
+
+  it('SGP-117: un tramo habilitado ofrece registrar su desembolso', async () => {
+    const w = await montar();
+    expect(w.find('[data-test="tramo-2"] [data-test="registrar-desembolso"]').exists()).toBe(false);
+    await w.get('[data-test="tramo-1"] [data-test="registrar-desembolso"]').trigger('click');
+    expect((w.emitted('desembolsar')![0][0] as Tramo).id).toBe('t1');
+  });
+
+  it('SGP-117: un tramo desembolsado muestra lo recibido y su comprobante', async () => {
+    api.listarTramos.mockResolvedValue({ ...DATOS, tramos: [tramo(1, 'DESEMBOLSADO')] });
+    const d = { id: 'd1', tramo: { id: 't1', numero: 1, monto: '150000.00' }, monto: '150000.00', fecha: '2026-11-20', registradoPor: { id: 'u', nombre: 'Ana Admin' }, createdAt: '', comprobante: { id: 'doc1' } };
+    const w = await montar(true, [d]);
+    expect(w.get('[data-test="desembolso-tramo"]').text()).toContain('150.000,00');
+    expect(w.find('[data-test="registrar-desembolso"]').exists()).toBe(false);
+    await w.get('[data-test="ver-comprobante-desembolso"]').trigger('click');
+    expect(w.emitted('comprobante')![0]).toEqual(['doc1']);
   });
 });

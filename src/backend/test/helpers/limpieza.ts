@@ -48,12 +48,22 @@ async function borrarAvances(ds: DataSource, ids: string[], deResultados: string
 }
 
 /**
- * SGP-84: un tramo habilitado (y sus condiciones) no se puede borrar (triggers trg_tramo_editable y
- * trg_condicion_editable); para limpiar se desactivan solo dentro de la transacción.
+ * SGP-84 y SGP-117: un tramo habilitado, sus condiciones, sus desembolsos y los comprobantes no se pueden
+ * borrar (triggers); para limpiar se desactivan solo dentro de la transacción.
  */
 async function borrarTramos(ds: DataSource, ids: string[]): Promise<boolean> {
   try {
     await ds.transaction(async (m) => {
+      // SGP-117: comprobantes, gastos y desembolsos del proyecto, antes que sus tramos
+      const deActividades = `SELECT a.id FROM actividades a JOIN resultados r ON r.id = a.resultado_id WHERE r.proyecto_id = ANY($1)`;
+      const deDesembolsos = `SELECT d.id FROM desembolsos d JOIN tramos t ON t.id = d.tramo_id WHERE t.proyecto_id = ANY($1)`;
+      await m.query(`ALTER TABLE documentos_soporte DISABLE TRIGGER trg_soporte_guard`);
+      await m.query(`ALTER TABLE desembolsos DISABLE TRIGGER trg_desembolso_guard`);
+      await m.query(`DELETE FROM documentos_soporte WHERE gasto_id IN (SELECT id FROM gastos WHERE actividad_id IN (${deActividades})) OR desembolso_id IN (${deDesembolsos})`, [ids]);
+      await m.query(`DELETE FROM gastos WHERE actividad_id IN (${deActividades})`, [ids]);
+      await m.query(`DELETE FROM desembolsos WHERE id IN (${deDesembolsos})`, [ids]);
+      await m.query(`ALTER TABLE desembolsos ENABLE TRIGGER trg_desembolso_guard`);
+      await m.query(`ALTER TABLE documentos_soporte ENABLE TRIGGER trg_soporte_guard`);
       await m.query(`ALTER TABLE tramo_condiciones DISABLE TRIGGER trg_condicion_editable`);
       await m.query(`ALTER TABLE tramos DISABLE TRIGGER trg_tramo_editable`);
       await m.query(`DELETE FROM tramo_condiciones WHERE tramo_id IN (SELECT id FROM tramos WHERE proyecto_id = ANY($1))`, [ids]);

@@ -83,4 +83,13 @@ export const MODULOS: readonly Modulo[] = [
     roles: ['administrador'],
     component: () => import('@/views/Bitacora/BitacoraView.vue'),
   },
+  {
+    name: 'notificaciones',
+    path: 'notificaciones',
+    titulo: 'Correos',
+    descripcion: 'Avisos automáticos por correo: enviados, en espera de reintento y fallidos.',
+    icono: 'pi pi-envelope',
+    roles: ['administrador'],
+    component: () => import('@/views/Notificaciones/NotificacionesView.vue'),
+  },
 ];

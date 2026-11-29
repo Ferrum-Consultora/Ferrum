@@ -16,6 +16,7 @@ import { MarcoLogicoModule } from './modules/marco-logico/marco-logico.module';
 import { ObjetivosEspecificosModule } from './modules/objetivos-especificos/objetivos-especificos.module';
 import { AvancesModule } from './modules/seguimiento/avances.module';
 import { FinanzasModule } from './modules/finanzas/finanzas.module';
+import { NotificacionesModule } from './modules/notificaciones/notificaciones.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { FinanzasModule } from './modules/finanzas/finanzas.module';
     MarcoLogicoModule,
     AvancesModule,
     FinanzasModule,
+    NotificacionesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

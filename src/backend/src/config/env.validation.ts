@@ -56,8 +56,11 @@ export class EnvironmentVariables {
   @ValidateIf((o: EnvironmentVariables) => o.STORAGE_DRIVER === 's3') @IsString() @IsNotEmpty() S3_BUCKET?: string;
   @Transform(toBool) @IsBoolean() S3_FORCE_PATH_STYLE: boolean = true;
 
-  // Correo SMTP (RF-33, RF-35)
-  @IsString() @IsNotEmpty() SMTP_HOST: string;
+  // Correo (RF-33, RF-35). smtp: Mailpit en desarrollo o Gmail; brevo: API HTTPS de Brevo, para servidores
+  // que bloquean los puertos SMTP (Render, Railway y DigitalOcean lo hacen en sus planes gratuitos).
+  @IsIn(['smtp', 'brevo']) MAIL_DRIVER: 'smtp' | 'brevo' = 'smtp';
+  @ValidateIf((o: EnvironmentVariables) => o.MAIL_DRIVER === 'brevo') @IsString() @IsNotEmpty() BREVO_API_KEY?: string;
+  @ValidateIf((o: EnvironmentVariables) => o.MAIL_DRIVER === 'smtp') @IsString() @IsNotEmpty() SMTP_HOST?: string;
   @Transform(({ value }) => Number(value)) @IsInt() SMTP_PORT: number = 1025;
   @Transform(toBool) @IsBoolean() SMTP_SECURE: boolean = false;
   @IsOptional() @IsString() SMTP_USER?: string;

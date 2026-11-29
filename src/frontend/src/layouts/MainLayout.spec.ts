@@ -8,7 +8,7 @@ import type { Rol } from '@/stores/auth';
 import { sesionDePrueba } from '@/test/helpers/sesion';
 import MainLayout from './MainLayout.vue';
 
-const TODOS = ['dashboard', 'proyectos', 'cronograma', 'desembolsos', 'reportes', 'usuarios', 'bitacora'];
+const TODOS = ['dashboard', 'proyectos', 'cronograma', 'desembolsos', 'reportes', 'usuarios', 'bitacora', 'notificaciones'];
 
 let wrapper: VueWrapper | undefined;
 
@@ -58,6 +58,12 @@ describe('MainLayout', () => {
   it('la Bitácora solo la ve el Administrador y se bloquea por URL para los demás', async () => {
     expect(await montarComo('supervisor')).not.toContain('bitacora');
     await router.push('/bitacora');
+    expect(router.currentRoute.value.name).toBe('dashboard');
+  });
+
+  it('Correos (SGP-85) es solo del Administrador', async () => {
+    expect(await montarComo('supervisor')).not.toContain('notificaciones');
+    await router.push('/notificaciones');
     expect(router.currentRoute.value.name).toBe('dashboard');
   });
 

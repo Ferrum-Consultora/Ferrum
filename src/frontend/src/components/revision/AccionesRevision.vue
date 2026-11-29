@@ -11,7 +11,7 @@ import { mensajeDeError } from '@/utils/errores';
  * SGP-94 / SGP-96: el Administrador aprueba u observa un avance enviado.
  * Para observar hace falta escribir qué corregir (CP-27).
  */
-const props = defineProps<{ proyectoId: string; avanceId: string }>();
+const props = withDefaults(defineProps<{ proyectoId: string; avanceId: string; puedeAprobar?: boolean }>(), { puedeAprobar: true });
 const emit = defineEmits<{ revisado: [avance: Avance] }>();
 
 const toast = useToast();
@@ -137,6 +137,8 @@ function cancelar() {
         severity="success"
         size="small"
         :loading="trabajando === 'aprobar'"
+        :disabled="!puedeAprobar"
+        :title="puedeAprobar ? undefined : 'Todas sus evidencias están anuladas: obsérvalo para que el técnico suba una válida.'"
         data-test="aprobar"
         @click="pedirAprobacion"
       />

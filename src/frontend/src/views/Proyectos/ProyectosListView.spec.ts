@@ -22,6 +22,7 @@ const proyecto = (cambios: Partial<ProyectoResumen> = {}): ProyectoResumen => ({
   fechaInicio: '2026-09-01',
   fechaFin: '2027-03-31',
   cumplimientoPct: '35.50',
+  ejecucionPct: 12.5,
   equipoActivo: 3,
   supervisores: 'Rodrigo Mamani',
   ...cambios,
@@ -58,6 +59,8 @@ describe('ProyectosListView (RF-04)', () => {
     expect(texto).toContain('En ejecución');
     expect(texto).toContain('1.850.000,00');
     expect(texto).toContain('36%');
+    expect(wrapper.get('[data-test="avance-fisico"]').text()).toContain('36%');
+    expect(wrapper.get('[data-test="avance-financiero"]').text()).toContain('13%');
   });
 
   it('muestra quién supervisa cada proyecto, y avisa cuando no tiene supervisor', async () => {

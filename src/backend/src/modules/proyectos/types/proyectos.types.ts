@@ -14,6 +14,8 @@ export interface ProyectoResumen {
   fechaFin: string;
   /** % de cumplimiento del proyecto (0 a 100). */
   cumplimientoPct: string;
+  /** % de ejecución financiera (gastado / presupuesto). */
+  ejecucionPct: number;
   /** Técnicos con asignación vigente. */
   equipoActivo: number;
   /** Nombres de quienes supervisan el proyecto, separados por coma (vacío si todavía no tiene). */

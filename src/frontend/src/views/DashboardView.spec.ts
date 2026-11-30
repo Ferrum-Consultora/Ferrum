@@ -57,7 +57,11 @@ describe('DashboardView: un panel para cada rol', () => {
     obtenerRetrasadas.mockResolvedValue([RETRASADA]);
     obtenerMiTrabajo.mockResolvedValue(TRABAJO);
     listarProyectos.mockResolvedValue({
-      items: [{ id: 'p-1', codigo: 'PRY-DEMO-001', nombre: 'Escuela de padres', estado: 'EN_EJECUCION', cumplimientoPct: '70.00', equipoActivo: 2 }],
+      items: [{
+        id: 'p-1', codigo: 'PRY-DEMO-001', nombre: 'Escuela de padres', estado: 'EN_EJECUCION',
+        presupuestoTotal: '214500.00', moneda: 'BOB', fechaInicio: '2026-07-16', fechaFin: '2027-02-11',
+        cumplimientoPct: '70.00', ejecucionPct: 18.5, equipoActivo: 2, supervisores: 'Rodrigo Mamani',
+      }],
       total: 1, page: 1, limit: 6,
     });
   });
@@ -83,6 +87,15 @@ describe('DashboardView: un panel para cada rol', () => {
       expect(filas[0].text()).toContain('A.1.3');
       expect(filas[0].text()).toContain('Marco Huanca');
       expect(filas[0].text()).toContain('5 días');
+    });
+
+    it('muestra proyectos en ejecución con avance físico y financiero (SGP-71)', async () => {
+      const wrapper = await montar('administrador');
+      expect(listarProyectos).toHaveBeenCalledWith(expect.objectContaining({ estado: 'EN_EJECUCION' }));
+      const fila = wrapper.get('[data-test="proyecto-activo"]');
+      expect(fila.text()).toContain('PRY-DEMO-001');
+      expect(fila.text()).toContain('70%');
+      expect(fila.text()).toContain('19%');
     });
 
     it('ofrece crear proyectos', async () => {

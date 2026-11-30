@@ -90,8 +90,10 @@ export interface ProyectoResumen {
   moneda: Moneda;
   fechaInicio: string;
   fechaFin: string;
-  /** % de cumplimiento del proyecto, 0 a 100 (llega como texto de PostgreSQL). */
+  /** % de avance físico (promedio de actividades), 0 a 100 (llega como texto de PostgreSQL). */
   cumplimientoPct: string | number;
+  /** % de avance financiero (gastado / presupuesto × 100). */
+  ejecucionPct: number;
   /** Técnicos con asignación vigente. */
   equipoActivo: number;
   /** Quienes supervisan el proyecto, separados por coma; null si todavía no tiene. */

@@ -89,6 +89,17 @@ export class ProyectosService {
            WHERE r.proyecto_id = p.id)`,
         'avance',
       )
+      // Avance financiero: gastado / presupuesto × 100 (misma regla que FinanzasService).
+      .addSelect(
+        `CASE WHEN p.presupuesto_total > 0 THEN
+           COALESCE(ROUND((
+             SELECT COALESCE(SUM(g.monto), 0)
+               FROM gastos g JOIN partidas pa ON pa.id = g.partida_id
+              WHERE pa.proyecto_id = p.id
+           ) * 100.0 / p.presupuesto_total, 2), 0)
+         ELSE 0 END`,
+        'ejecucion',
+      )
       .addSelect(
         `(SELECT string_agg(u.nombre, ', ' ORDER BY u.nombre)
             FROM proyecto_supervisores ps JOIN usuarios u ON u.id = ps.usuario_id
@@ -99,7 +110,7 @@ export class ProyectosService {
       .addOrderBy('p.codigo', 'ASC')
       .offset((page - 1) * limit)
       .limit(limit)
-      .getRawAndEntities<{ equipo_activo: string; avance: string; supervisores: string | null }>();
+      .getRawAndEntities<{ equipo_activo: string; avance: string; ejecucion: string; supervisores: string | null }>();
 
     const items: ProyectoResumen[] = entities.map((p, i) => ({
       id: p.id,
@@ -111,6 +122,7 @@ export class ProyectosService {
       fechaInicio: p.fechaInicio,
       fechaFin: p.fechaFin,
       cumplimientoPct: String(raw[i]?.avance ?? '0'),
+      ejecucionPct: Number(raw[i]?.ejecucion ?? 0),
       equipoActivo: Number(raw[i]?.equipo_activo ?? 0),
       supervisores: raw[i]?.supervisores ?? null,
     }));

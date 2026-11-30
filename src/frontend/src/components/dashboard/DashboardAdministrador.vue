@@ -1,24 +1,46 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { obtenerResumen, type ResumenCartera } from '@/api/proyectos';
+import { computed, onMounted, ref } from 'vue';
+import {
+  listarProyectos,
+  obtenerResumen,
+  type ProyectoResumen,
+  type ResumenCartera,
+} from '@/api/proyectos';
 import { obtenerRetrasadas, type ActividadRetrasada } from '@/api/seguimiento';
+import BarraAvance from '@/components/marco-logico/BarraAvance.vue';
 import { formatoMonto } from '@/utils/formato';
+import { ESTADOS_PROYECTO } from '@/views/Proyectos/estadoProyecto';
 import BarrasPorEstado from './BarrasPorEstado.vue';
 import TablaRetrasadas from './TablaRetrasadas.vue';
 import TarjetaIndicador from './TarjetaIndicador.vue';
 
-/** Panel del Administrador: toda la cartera de la fundación, con el presupuesto y lo que está atrasado. */
+/**
+ * SGP-71: panel del Administrador — métricas de la cartera, proyectos activos
+ * con avance físico/financiero, y lo que está retrasado.
+ */
 const resumen = ref<ResumenCartera | null>(null);
 const retrasadas = ref<ActividadRetrasada[]>([]);
+const proyectos = ref<ProyectoResumen[]>([]);
 const fallo = ref(false);
 
 onMounted(async () => {
   try {
-    [resumen.value, retrasadas.value] = await Promise.all([obtenerResumen(), obtenerRetrasadas()]);
+    const [r, rt, lista] = await Promise.all([
+      obtenerResumen(),
+      obtenerRetrasadas(),
+      listarProyectos({ estado: 'EN_EJECUCION', limit: 8 }),
+    ]);
+    resumen.value = r;
+    retrasadas.value = rt;
+    proyectos.value = lista.items;
   } catch {
     fallo.value = true;
   }
 });
+
+const avanceFisico = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
+const avanceFinanciero = (p: ProyectoResumen) => Number(p.ejecucionPct) || 0;
+const retrasadasKpi = computed(() => resumen.value?.actividades.retrasadas ?? 0);
 </script>
 
 <template>
@@ -58,10 +80,87 @@ onMounted(async () => {
       />
       <TarjetaIndicador
         titulo="Actividades retrasadas"
-        :valor="resumen.actividades.retrasadas"
-        :tono="resumen.actividades.retrasadas ? 'alerta' : 'normal'"
+        :valor="retrasadasKpi"
+        :tono="retrasadasKpi ? 'alerta' : 'normal'"
         data-test="kpi-retrasadas"
       />
+    </section>
+
+    <section
+      class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-900/5"
+      data-test="proyectos-activos"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold text-slate-700">
+            Proyectos en ejecución
+          </h3>
+          <p class="text-xs text-slate-500">
+            Avance físico y financiero para priorizar la atención
+          </p>
+        </div>
+        <RouterLink
+          :to="{ name: 'proyectos' }"
+          class="text-xs font-medium text-violet-700 hover:underline"
+        >
+          Ver todos
+        </RouterLink>
+      </div>
+
+      <p
+        v-if="proyectos.length === 0"
+        class="mt-4 text-sm text-slate-500"
+        data-test="sin-activos"
+      >
+        No hay proyectos en ejecución.
+      </p>
+
+      <ul
+        v-else
+        class="mt-4 divide-y divide-slate-100"
+      >
+        <li
+          v-for="p in proyectos"
+          :key="p.id"
+          class="flex flex-wrap items-center gap-4 py-3"
+          data-test="proyecto-activo"
+        >
+          <RouterLink
+            :to="{ name: 'detalle-proyecto', params: { id: p.id } }"
+            class="min-w-[12rem] flex-1"
+          >
+            <p class="text-xs font-medium uppercase tracking-wide text-slate-400">
+              {{ p.codigo }}
+            </p>
+            <p class="text-sm font-medium text-slate-800 hover:underline">
+              {{ p.nombre }}
+            </p>
+            <p class="mt-0.5 text-xs text-slate-500">
+              {{ ESTADOS_PROYECTO[p.estado].label }} · {{ formatoMonto(p.presupuestoTotal, p.moneda) }}
+            </p>
+          </RouterLink>
+          <div class="w-44 shrink-0">
+            <p class="mb-1 flex justify-between text-xs text-slate-500">
+              <span>Físico</span>
+              <span class="tabular-nums text-slate-700">{{ Math.round(avanceFisico(p)) }}%</span>
+            </p>
+            <BarraAvance
+              :pct="avanceFisico(p)"
+              :etiqueta="`Avance físico de ${p.codigo}`"
+            />
+          </div>
+          <div class="w-44 shrink-0">
+            <p class="mb-1 flex justify-between text-xs text-slate-500">
+              <span>Financiero</span>
+              <span class="tabular-nums text-slate-700">{{ Math.round(avanceFinanciero(p)) }}%</span>
+            </p>
+            <BarraAvance
+              :pct="avanceFinanciero(p)"
+              :etiqueta="`Avance financiero de ${p.codigo}`"
+            />
+          </div>
+        </li>
+      </ul>
     </section>
 
     <section class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-900/5">

@@ -186,16 +186,36 @@ const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
         </template>
       </Column>
       <Column
-        header="Avance"
+        header="Avance físico"
         class="w-40"
       >
         <template #body="{ data }">
-          <div class="flex items-center gap-2">
+          <div
+            class="flex items-center gap-2"
+            data-test="avance-fisico"
+          >
             <BarraAvance
               :pct="avance(data)"
-              :etiqueta="`Avance de ${data.codigo}`"
+              :etiqueta="`Avance físico de ${data.codigo}`"
             />
             <span class="w-9 text-right text-xs tabular-nums text-slate-600">{{ Math.round(avance(data)) }}%</span>
+          </div>
+        </template>
+      </Column>
+      <Column
+        header="Avance financiero"
+        class="w-40"
+      >
+        <template #body="{ data }">
+          <div
+            class="flex items-center gap-2"
+            data-test="avance-financiero"
+          >
+            <BarraAvance
+              :pct="Number(data.ejecucionPct) || 0"
+              :etiqueta="`Avance financiero de ${data.codigo}`"
+            />
+            <span class="w-9 text-right text-xs tabular-nums text-slate-600">{{ Math.round(Number(data.ejecucionPct) || 0) }}%</span>
           </div>
         </template>
       </Column>

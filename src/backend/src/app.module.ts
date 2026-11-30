@@ -17,6 +17,7 @@ import { ObjetivosEspecificosModule } from './modules/objetivos-especificos/obje
 import { AvancesModule } from './modules/seguimiento/avances.module';
 import { FinanzasModule } from './modules/finanzas/finanzas.module';
 import { NotificacionesModule } from './modules/notificaciones/notificaciones.module';
+import { ReportesModule } from './modules/reportes/reportes.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { NotificacionesModule } from './modules/notificaciones/notificaciones.mo
     AvancesModule,
     FinanzasModule,
     NotificacionesModule,
+    ReportesModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

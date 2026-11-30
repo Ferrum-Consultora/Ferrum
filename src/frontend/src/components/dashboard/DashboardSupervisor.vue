@@ -53,7 +53,7 @@ const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
 
   <template v-else-if="resumen">
     <section
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
+      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
       aria-label="Indicadores de mis proyectos"
     >
       <TarjetaIndicador
@@ -74,15 +74,36 @@ const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
         data-test="kpi-avance"
       />
       <TarjetaIndicador
+        titulo="Técnicos a cargo"
+        :valor="resumen.tecnicosActivos"
+        data-test="kpi-tecnicos"
+      />
+      <TarjetaIndicador
+        titulo="Actividades totales"
+        :valor="resumen.actividades.total"
+        data-test="kpi-act-total"
+      />
+      <TarjetaIndicador
+        titulo="Completadas"
+        :valor="resumen.actividades.completadas"
+        :tono="resumen.actividades.completadas > 0 ? 'bueno' : 'normal'"
+        data-test="kpi-act-completadas"
+      />
+      <TarjetaIndicador
+        titulo="En curso"
+        :valor="resumen.actividades.enCurso"
+        data-test="kpi-act-en-curso"
+      />
+      <TarjetaIndicador
+        titulo="Pendientes"
+        :valor="resumen.actividades.pendientes"
+        data-test="kpi-act-pendientes"
+      />
+      <TarjetaIndicador
         titulo="Actividades retrasadas"
         :valor="resumen.actividades.retrasadas"
         :tono="resumen.actividades.retrasadas ? 'alerta' : 'normal'"
         data-test="kpi-retrasadas"
-      />
-      <TarjetaIndicador
-        titulo="Técnicos a cargo"
-        :valor="resumen.tecnicosActivos"
-        data-test="kpi-tecnicos"
       />
     </section>
 

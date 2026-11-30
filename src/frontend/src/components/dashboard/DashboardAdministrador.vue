@@ -40,7 +40,7 @@ onMounted(async () => {
 
 const avanceFisico = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
 const avanceFinanciero = (p: ProyectoResumen) => Number(p.ejecucionPct) || 0;
-const retrasadasKpi = computed(() => resumen.value?.actividades.retrasadas ?? 0);
+const act = computed(() => resumen.value?.actividades);
 </script>
 
 <template>
@@ -52,9 +52,9 @@ const retrasadasKpi = computed(() => resumen.value?.actividades.retrasadas ?? 0)
     No se pudieron cargar los indicadores. Recarga la página para intentarlo de nuevo.
   </p>
 
-  <template v-else-if="resumen">
+  <template v-else-if="resumen && act">
     <section
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
+      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
       aria-label="Indicadores de la cartera"
     >
       <TarjetaIndicador
@@ -79,9 +79,30 @@ const retrasadasKpi = computed(() => resumen.value?.actividades.retrasadas ?? 0)
         data-test="kpi-tecnicos"
       />
       <TarjetaIndicador
+        titulo="Actividades totales"
+        :valor="act.total"
+        data-test="kpi-act-total"
+      />
+      <TarjetaIndicador
+        titulo="Completadas"
+        :valor="act.completadas"
+        :tono="act.completadas > 0 ? 'bueno' : 'normal'"
+        data-test="kpi-act-completadas"
+      />
+      <TarjetaIndicador
+        titulo="En curso"
+        :valor="act.enCurso"
+        data-test="kpi-act-en-curso"
+      />
+      <TarjetaIndicador
+        titulo="Pendientes"
+        :valor="act.pendientes"
+        data-test="kpi-act-pendientes"
+      />
+      <TarjetaIndicador
         titulo="Actividades retrasadas"
-        :valor="retrasadasKpi"
-        :tono="retrasadasKpi ? 'alerta' : 'normal'"
+        :valor="act.retrasadas"
+        :tono="act.retrasadas ? 'alerta' : 'normal'"
         data-test="kpi-retrasadas"
       />
     </section>

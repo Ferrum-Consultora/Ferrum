@@ -4,565 +4,441 @@ import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
-import Tag from 'primevue/tag';
+import Select from 'primevue/select';
+import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
-import { useConfirm } from 'primevue/useconfirm';
-import { useToast } from 'primevue/usetoast';
 import { computed, reactive, ref, watch } from 'vue';
-import {
-  MAX_ARCHIVO_MB,
-  crearAvance,
-  eliminarAvance,
-  eliminarEvidencia,
-  enviarAvance,
-  evidenciasValidas,
-  EXTENSIONES_ADMITIDAS,
-  listarAvances,
-  motivoArchivoInvalido,
-  subirEvidencia,
-  subirVersion,
-  type Avance,
-  type EstadoAvance,
-  type Evidencia,
-} from '@/api/avances';
-import AccionesRevision from '@/components/revision/AccionesRevision.vue';
-import ListaEvidencias from './ListaEvidencias.vue';
+import type { TecnicoProyecto } from '@/api/equipo';
+import { crearActividad, type TipoCronograma } from '@/api/marcoLogico';
+import { formatoFecha } from '@/utils/formato';
 import { mensajeDeError } from '@/utils/errores';
-import { formatoFecha, formatoNumero } from '@/utils/formato';
-
-/**
- * SGP-82: avances de un indicador o de una actividad.
- * El técnico responsable registra el avance (queda en borrador), adjunta sus evidencias y lo envía a revisión.
- * El Administrador y el Supervisor ven los avances ya enviados, con sus evidencias.
- * SGP-96: el Administrador también los aprueba u observa desde aquí.
- */
-export interface ObjetivoAvance {
-  tipo: 'IOV' | 'ACTIVIDAD';
-  id: string;
-  codigo: string;
-  nombre: string;
-  /** Unidad del indicador (beneficiarios, %…). Las actividades no la necesitan. */
-  unidad?: string | null;
-}
 
 const props = defineProps<{
   proyectoId: string;
-  objetivo: ObjetivoAvance | null;
-  /** Técnico responsable, con el proyecto abierto: puede registrar y enviar. */
-  puedeRegistrar: boolean;
-  /** Inicio del proyecto: la fecha de corte no puede ser anterior. */
-  inicioProyecto: string;
-  /** Administrador, con el proyecto abierto: aprueba u observa los avances enviados. */
-  puedeRevisar?: boolean;
+  resultadoId: string | null;
+  resultadoCodigo: string;
+  sugerencia: string;
+  equipo: TecnicoProyecto[];
+  /** Periodo del proyecto: las fechas de la actividad deben quedar dentro. */
+  periodo: { inicio: string; fin: string };
 }>();
 const visible = defineModel<boolean>('visible', { required: true });
-const emit = defineEmits<{ revisado: [avance: Avance] }>();
+const emit = defineEmits<{ guardado: [] }>();
 
-const toast = useToast();
-const confirm = useConfirm();
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const TIPOS = [
+  { value: 'CONTINUO', label: 'Continua' },
+  { value: 'DISCRETO', label: 'Discreta (por sesiones)' },
+];
 
-const avances = ref<Avance[]>([]);
-const cargando = ref(false);
-const errorCarga = ref<string | null>(null);
-const trabajando = ref<string | null>(null);
-const subiendo = ref<string | null>(null);
-const versionando = ref<string | null>(null);
-
-const hoy = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-})();
-const esIndicador = computed(() => props.objetivo?.tipo === 'IOV');
-
-const form = reactive({ valor: null as number | null, fechaCorte: hoy, descripcion: '' });
-const enviado = ref(false);
-const errorServidor = ref<string | null>(null);
-const guardando = ref(false);
-
-const ESTADOS: Record<EstadoAvance, { label: string; clases: string; icono: string }> = {
-  BORRADOR: { label: 'Borrador', icono: 'pi pi-pencil', clases: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/20' },
-  ENVIADO: { label: 'En revisión', icono: 'pi pi-send', clases: 'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-600/20' },
-  APROBADO: { label: 'Aprobado', icono: 'pi pi-check', clases: 'bg-green-50 text-green-700 ring-1 ring-inset ring-green-600/20' },
-  OBSERVADO: { label: 'Observado', icono: 'pi pi-exclamation-circle', clases: 'bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-600/30' },
-  ANULADO: { label: 'Anulado', icono: 'pi pi-ban', clases: 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20' },
-};
-
-const errores = computed(() => {
-  const e: Partial<Record<'valor' | 'fecha', string>> = {};
-  if (esIndicador.value && form.valor === null) e.valor = 'Indica cuánto se alcanzó en este periodo.';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.fechaCorte)) e.fecha = 'Indica hasta qué día se mide el avance.';
-  else if (form.fechaCorte > hoy) e.fecha = 'La fecha de corte no puede ser posterior a hoy.';
-  else if (form.fechaCorte < props.inicioProyecto) e.fecha = `No puede ser anterior al inicio del proyecto (${formatoFecha(props.inicioProyecto)}).`;
-  return e;
+const form = reactive({
+  codigo: '',
+  nombre: '',
+  descripcion: '',
+  tipo: 'CONTINUO' as TipoCronograma,
+  fechaInicio: '',
+  fechaFin: '',
+  responsableId: null as string | null,
+  meta: null as number | null,
+  unidadMeta: '',
+  fuentes: '',
+  sesionesTexto: '',
 });
-
-const editable = (a: Avance) => props.puedeRegistrar && (a.estado === 'BORRADOR' || a.estado === 'OBSERVADO');
-
-async function cargar() {
-  if (!props.objetivo) return;
-  cargando.value = true;
-  errorCarga.value = null;
-  try {
-    const filtro = props.objetivo.tipo === 'IOV' ? { iovId: props.objetivo.id } : { actividadId: props.objetivo.id };
-    avances.value = await listarAvances(props.proyectoId, filtro);
-  } catch (e) {
-    errorCarga.value = mensajeDeError(e, 'No se pudieron cargar los avances.');
-  } finally {
-    cargando.value = false;
-  }
-}
+const gen = reactive({ primera: '', cadaDias: 7 as number | null, cantidad: 4 as number | null });
+const enviado = ref(false);
+const guardando = ref(false);
+const errorServidor = ref<string | null>(null);
 
 watch(visible, (abierto) => {
   if (!abierto) return;
-  Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
+  Object.assign(form, {
+    codigo: props.sugerencia, nombre: '', descripcion: '', tipo: 'CONTINUO', fechaInicio: props.periodo.inicio,
+    fechaFin: props.periodo.fin, responsableId: null, meta: null, unidadMeta: '', fuentes: '', sesionesTexto: '',
+  });
+  Object.assign(gen, { primera: '', cadaDias: 7, cantidad: 4 });
   enviado.value = false;
   errorServidor.value = null;
-  avances.value = [];
-  cargar();
 });
 
-async function registrar() {
+const sesiones = computed(() =>
+  [...new Set(form.sesionesTexto.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))].sort(),
+);
+
+/** Genera las fechas de las sesiones: una primera fecha y cada cuántos días se repite. */
+function generar() {
+  if (!FECHA.test(gen.primera) || !gen.cadaDias || !gen.cantidad) return;
+  const [a, m, d] = gen.primera.split('-').map(Number);
+  const fechas: string[] = [];
+  for (let i = 0; i < Math.min(gen.cantidad, 100); i++) {
+    const f = new Date(a, m - 1, d + i * gen.cadaDias);
+    fechas.push(`${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`);
+  }
+  form.sesionesTexto = fechas.join('\n');
+}
+
+const errores = computed(() => {
+  const e: Partial<Record<'codigo' | 'nombre' | 'fechas' | 'sesiones', string>> = {};
+  if (!form.codigo.trim()) e.codigo = 'Ingresa el código, por ejemplo A.1.1.';
+  if (!form.nombre.trim()) e.nombre = 'Ponle un nombre corto a la actividad.';
+  if (!FECHA.test(form.fechaInicio) || !FECHA.test(form.fechaFin)) e.fechas = 'Indica la fecha de inicio y la de fin.';
+  else if (form.fechaFin < form.fechaInicio) e.fechas = 'La fecha de fin no puede ser anterior a la de inicio.';
+  else if (form.fechaInicio < props.periodo.inicio || form.fechaFin > props.periodo.fin) {
+    e.fechas = `Las fechas deben estar dentro del periodo del proyecto (${formatoFecha(props.periodo.inicio)} a ${formatoFecha(props.periodo.fin)}).`;
+  }
+  if (form.tipo === 'DISCRETO') {
+    const mal = sesiones.value.find((s) => !FECHA.test(s));
+    const fuera = sesiones.value.find((s) => s < form.fechaInicio || s > form.fechaFin);
+    if (mal) e.sesiones = `"${mal}" no tiene el formato AAAA-MM-DD.`;
+    else if (fuera) e.sesiones = `La sesión del ${fuera} está fuera del cronograma de la actividad.`;
+  }
+  return e;
+});
+
+async function guardar() {
   enviado.value = true;
   errorServidor.value = null;
-  if (Object.keys(errores.value).length || !props.objetivo) return;
+  if (Object.keys(errores.value).length > 0 || !props.resultadoId) return;
   guardando.value = true;
   try {
-    const nuevo = await crearAvance(props.proyectoId, {
-      ...(esIndicador.value ? { iovId: props.objetivo.id, valorReportado: form.valor! } : { actividadId: props.objetivo.id }),
-      fechaCorte: form.fechaCorte,
+    await crearActividad(props.proyectoId, props.resultadoId, {
+      codigo: form.codigo.trim(),
+      nombre: form.nombre.trim(),
       ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
+      tipoCronograma: form.tipo,
+      fechaInicio: form.fechaInicio,
+      fechaFin: form.fechaFin,
+      ...(form.responsableId ? { responsableId: form.responsableId } : {}),
+      ...(form.meta === null ? {} : { metaCuantitativa: form.meta }),
+      ...(form.unidadMeta.trim() ? { unidadMeta: form.unidadMeta.trim() } : {}),
+      ...(form.fuentes.trim() ? { fuentesVerificacion: form.fuentes.trim() } : {}),
+      ...(form.tipo === 'DISCRETO' && sesiones.value.length ? { sesiones: sesiones.value } : {}),
     });
-    avances.value = [nuevo, ...avances.value];
-    Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
-    enviado.value = false;
-    toast.add({ severity: 'success', summary: 'Avance guardado como borrador', detail: 'Adjunta su evidencia y envíalo a revisión.', life: 5000 });
+    emit('guardado');
+    visible.value = false;
   } catch (e) {
-    errorServidor.value = mensajeDeError(e, 'No se pudo guardar el avance.');
+    errorServidor.value = mensajeDeError(e, 'No se pudo guardar la actividad.');
   } finally {
     guardando.value = false;
   }
 }
-
-/** Reemplaza un avance de la lista por su versión actualizada. */
-function actualizar(a: Avance) {
-  avances.value = avances.value.map((x) => (x.id === a.id ? a : x));
-}
-
-async function adjuntar(a: Avance, evento: Event) {
-  const input = evento.target as HTMLInputElement;
-  const archivos = Array.from(input.files ?? []);
-  input.value = '';
-  for (const archivo of archivos) {
-    const motivo = motivoArchivoInvalido(archivo);
-    if (motivo) {
-      toast.add({ severity: 'warn', summary: 'Archivo no admitido', detail: motivo, life: 7000 });
-      continue;
-    }
-    subiendo.value = a.id;
-    try {
-      const evidencia = await subirEvidencia(props.proyectoId, a.id, archivo);
-      const actual = avances.value.find((x) => x.id === a.id)!;
-      actualizar({ ...actual, evidencias: [...actual.evidencias, evidencia] });
-    } catch (e) {
-      toast.add({ severity: 'error', summary: `No se pudo subir "${archivo.name}"`, detail: mensajeDeError(e), life: 7000 });
-    } finally {
-      subiendo.value = null;
-    }
-  }
-}
-
-/** SGP-136: sube la versión corregida; la anterior queda en el historial como reemplazada. */
-async function nuevaVersion(a: Avance, evidenciaId: string, archivo: File) {
-  const motivo = motivoArchivoInvalido(archivo);
-  if (motivo) {
-    toast.add({ severity: 'warn', summary: 'Archivo no admitido', detail: motivo, life: 7000 });
-    return;
-  }
-  versionando.value = evidenciaId;
-  try {
-    const nueva = await subirVersion(props.proyectoId, a.id, evidenciaId, archivo);
-    const actual = avances.value.find((x) => x.id === a.id)!;
-    actualizar({
-      ...actual,
-      evidencias: [...actual.evidencias.map((e) => (e.id === evidenciaId ? { ...e, vigente: false } : e)), nueva],
-    });
-    toast.add({ severity: 'success', summary: `Versión ${nueva.version} subida`, detail: 'La anterior queda en el historial.', life: 4000 });
-  } catch (e) {
-    toast.add({ severity: 'error', summary: `No se pudo subir "${archivo.name}"`, detail: mensajeDeError(e), life: 7000 });
-  } finally {
-    versionando.value = null;
-  }
-}
-
-/** SGP-135: la evidencia anulada se reemplaza en la lista por su versión con la anulación. */
-function evidenciaAnulada(a: Avance, ev: Evidencia) {
-  const actual = avances.value.find((x) => x.id === a.id)!;
-  actualizar({ ...actual, evidencias: actual.evidencias.map((e) => (e.id === ev.id ? ev : e)) });
-}
-
-async function quitarEvidencia(a: Avance, evidenciaId: string) {
-  trabajando.value = evidenciaId;
-  try {
-    await eliminarEvidencia(props.proyectoId, a.id, evidenciaId);
-    actualizar({ ...a, evidencias: a.evidencias.filter((e) => e.id !== evidenciaId) });
-  } catch (e) {
-    toast.add({ severity: 'error', summary: 'No se pudo quitar la evidencia', detail: mensajeDeError(e), life: 6000 });
-  } finally {
-    trabajando.value = null;
-  }
-}
-
-async function enviarARevision(a: Avance) {
-  trabajando.value = a.id;
-  try {
-    actualizar(await enviarAvance(props.proyectoId, a.id));
-    toast.add({ severity: 'success', summary: 'Avance enviado a revisión', detail: 'El Administrador lo revisará.', life: 5000 });
-  } catch (e) {
-    toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: mensajeDeError(e), life: 7000 });
-  } finally {
-    trabajando.value = null;
-  }
-}
-
-function pedirEliminar(a: Avance) {
-  confirm.require({
-    header: 'Eliminar borrador',
-    message: '¿Eliminar este avance en borrador y sus evidencias? No se puede deshacer.',
-    icon: 'pi pi-exclamation-triangle',
-    rejectLabel: 'Cancelar',
-    acceptLabel: 'Eliminar',
-    acceptProps: { severity: 'danger' },
-    accept: async () => {
-      try {
-        await eliminarAvance(props.proyectoId, a.id);
-        avances.value = avances.value.filter((x) => x.id !== a.id);
-      } catch (e) {
-        toast.add({ severity: 'error', summary: 'No se pudo eliminar', detail: mensajeDeError(e), life: 6000 });
-      }
-    },
-  });
-}
-
-/** SGP-96: el avance revisado se actualiza en la lista y el marco lógico recalcula sus %. */
-function revisado(a: Avance) {
-  actualizar(a);
-  emit('revisado', a);
-}
-
-const revisionTexto = (a: Avance) =>
-  a.revisadoPor && a.revisadoAt && (a.estado === 'APROBADO' || a.estado === 'OBSERVADO')
-    ? `${a.estado === 'APROBADO' ? 'Aprobado' : 'Observado'} por ${a.revisadoPor.nombre} el ${formatoFecha(a.revisadoAt)}`
-    : null;
-
-const valorTexto = (a: Avance) =>
-  a.valorReportado === null ? null : `${formatoNumero(a.valorReportado)} ${a.objetivo.unidad ?? ''}`.trim();
 </script>
 
 <template>
   <Dialog
     v-model:visible="visible"
     modal
-    :header="objetivo ? `Avances de ${objetivo.codigo}` : 'Avances'"
+    :header="`Nueva actividad en ${resultadoCodigo}`"
     class="w-full max-w-2xl"
-    :breakpoints="{ '640px': '100vw' }"
-    :pt="{ content: { class: 'pb-5' } }"
+    :closable="!guardando"
   >
-    <p
-      v-if="objetivo"
-      class="-mt-1 mb-4 line-clamp-2 text-sm text-slate-500"
-    >
-      {{ objetivo.nombre }}
-    </p>
-
-    <!-- Registrar un avance nuevo -->
     <form
-      v-if="puedeRegistrar"
-      class="mb-5 rounded-lg border border-violet-200 bg-violet-50/40 p-4"
+      class="grid gap-4 sm:grid-cols-2"
       novalidate
-      data-test="form-avance"
-      @submit.prevent="registrar"
+      data-test="form-actividad"
+      @submit.prevent="guardar"
     >
-      <h3 class="mb-3 text-sm font-semibold text-slate-700">
-        Registrar avance
-      </h3>
       <Message
         v-if="errorServidor"
         severity="error"
         size="small"
-        class="mb-3"
+        class="sm:col-span-2"
         data-test="error-servidor"
       >
         {{ errorServidor }}
       </Message>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <div
-          v-if="esIndicador"
-          class="flex flex-col gap-1.5"
+
+      <div class="flex flex-col gap-1.5">
+        <label
+          for="act-codigo"
+          class="text-sm font-medium text-slate-700"
+        >Código</label>
+        <InputText
+          id="act-codigo"
+          v-model="form.codigo"
+          maxlength="20"
+          :invalid="enviado && !!errores.codigo"
+          :disabled="guardando"
+        />
+        <Message
+          v-if="enviado && errores.codigo"
+          severity="error"
+          size="small"
+          variant="simple"
         >
+          {{ errores.codigo }}
+        </Message>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label
+          for="act-nombre"
+          class="text-sm font-medium text-slate-700"
+        >Nombre</label>
+        <InputText
+          id="act-nombre"
+          v-model="form.nombre"
+          maxlength="250"
+          :invalid="enviado && !!errores.nombre"
+          :disabled="guardando"
+        />
+        <Message
+          v-if="enviado && errores.nombre"
+          severity="error"
+          size="small"
+          variant="simple"
+        >
+          {{ errores.nombre }}
+        </Message>
+      </div>
+
+      <div class="flex flex-col gap-1.5 sm:col-span-2">
+        <span
+          id="act-tipo-label"
+          class="text-sm font-medium text-slate-700"
+        >Tipo de cronograma</span>
+        <SelectButton
+          v-model="form.tipo"
+          :options="TIPOS"
+          option-label="label"
+          option-value="value"
+          :allow-empty="false"
+          aria-labelledby="act-tipo-label"
+          :disabled="guardando"
+          data-test="tipo"
+        />
+        <p class="text-xs text-slate-500">
+          {{ form.tipo === 'CONTINUO'
+            ? 'Corre de principio a fin, por ejemplo el mantenimiento de un camino. El técnico indica su avance.'
+            : 'Ocurre en fechas puntuales, por ejemplo talleres un día a la semana. El técnico marca cada sesión realizada.' }}
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-1.5">
+        <label
+          for="act-inicio"
+          class="text-sm font-medium text-slate-700"
+        >Fecha de inicio</label>
+        <InputText
+          id="act-inicio"
+          v-model="form.fechaInicio"
+          type="date"
+          :min="periodo.inicio"
+          :max="periodo.fin"
+          :invalid="enviado && !!errores.fechas"
+          :disabled="guardando"
+        />
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <label
+          for="act-fin"
+          class="text-sm font-medium text-slate-700"
+        >Fecha de fin</label>
+        <InputText
+          id="act-fin"
+          v-model="form.fechaFin"
+          type="date"
+          :min="periodo.inicio"
+          :max="periodo.fin"
+          :invalid="enviado && !!errores.fechas"
+          :disabled="guardando"
+        />
+      </div>
+      <Message
+        v-if="enviado && errores.fechas"
+        severity="error"
+        size="small"
+        variant="simple"
+        class="sm:col-span-2"
+        data-test="error-fechas"
+      >
+        {{ errores.fechas }}
+      </Message>
+
+      <!-- Sesiones de una actividad discreta -->
+      <fieldset
+        v-if="form.tipo === 'DISCRETO'"
+        class="rounded-lg border border-slate-200 p-3 sm:col-span-2"
+        data-test="bloque-sesiones"
+      >
+        <legend class="px-1 text-sm font-medium text-slate-700">
+          Sesiones
+        </legend>
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="flex flex-col gap-1">
+            <label
+              for="gen-primera"
+              class="text-xs text-slate-500"
+            >Primera fecha</label>
+            <InputText
+              id="gen-primera"
+              v-model="gen.primera"
+              type="date"
+              size="small"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label
+              for="gen-cada"
+              class="text-xs text-slate-500"
+            >Se repite cada (días)</label>
+            <InputNumber
+              v-model="gen.cadaDias"
+              input-id="gen-cada"
+              :min="1"
+              :max="365"
+              size="small"
+              input-class="w-24"
+            />
+          </div>
+          <div class="flex flex-col gap-1">
+            <label
+              for="gen-cantidad"
+              class="text-xs text-slate-500"
+            >Cantidad</label>
+            <InputNumber
+              v-model="gen.cantidad"
+              input-id="gen-cantidad"
+              :min="1"
+              :max="100"
+              size="small"
+              input-class="w-20"
+            />
+          </div>
+          <Button
+            type="button"
+            label="Generar fechas"
+            icon="pi pi-calendar-plus"
+            size="small"
+            severity="secondary"
+            outlined
+            :disabled="!gen.primera"
+            data-test="generar"
+            @click="generar"
+          />
+        </div>
+        <label
+          for="act-sesiones"
+          class="mb-1 mt-3 block text-xs text-slate-500"
+        >Fechas (una por línea, AAAA-MM-DD). Puedes agregar o quitar a mano.</label>
+        <Textarea
+          id="act-sesiones"
+          v-model="form.sesionesTexto"
+          rows="4"
+          class="w-full font-mono text-xs"
+          :invalid="enviado && !!errores.sesiones"
+          :disabled="guardando"
+          data-test="sesiones"
+        />
+        <p class="mt-1 text-xs text-slate-500">
+          {{ sesiones.length }} {{ sesiones.length === 1 ? 'sesión' : 'sesiones' }} programadas.
+        </p>
+        <Message
+          v-if="enviado && errores.sesiones"
+          severity="error"
+          size="small"
+          variant="simple"
+        >
+          {{ errores.sesiones }}
+        </Message>
+      </fieldset>
+
+      <div class="flex flex-col gap-1.5">
+        <label
+          for="act-resp"
+          class="text-sm font-medium text-slate-700"
+        >Técnico responsable</label>
+        <Select
+          v-model="form.responsableId"
+          input-id="act-resp"
+          :options="equipo"
+          option-label="nombre"
+          option-value="id"
+          placeholder="Sin asignar"
+          show-clear
+          :disabled="guardando"
+        />
+        <p
+          v-if="equipo.length === 0"
+          class="text-xs text-amber-600"
+        >
+          El proyecto aún no tiene técnicos asignados.
+        </p>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="flex min-w-0 flex-col gap-1.5">
           <label
-            for="av-valor"
+            for="act-meta"
             class="text-sm font-medium text-slate-700"
-          >Valor alcanzado</label>
+          >Meta</label>
           <InputNumber
-            v-model="form.valor"
-            input-id="av-valor"
+            v-model="form.meta"
+            input-id="act-meta"
             :min="0"
             :max-fraction-digits="2"
-            :suffix="objetivo?.unidad ? ` ${objetivo.unidad}` : undefined"
-            placeholder="Ej.: 40"
-            :invalid="enviado && !!errores.valor"
             :disabled="guardando"
-            fluid
-            data-test="valor"
+            class="w-full"
+            input-class="w-full min-w-0"
           />
-          <small
-            v-if="enviado && errores.valor"
-            class="text-xs text-red-600"
-          >{{ errores.valor }}</small>
         </div>
-        <div class="flex flex-col gap-1.5">
+        <div class="flex min-w-0 flex-col gap-1.5">
           <label
-            for="av-fecha"
+            for="act-unidad"
             class="text-sm font-medium text-slate-700"
-          >Fecha de corte</label>
+          >Unidad</label>
           <InputText
-            id="av-fecha"
-            v-model="form.fechaCorte"
-            type="date"
-            :min="inicioProyecto"
-            :max="hoy"
-            :invalid="enviado && !!errores.fecha"
+            id="act-unidad"
+            v-model="form.unidadMeta"
+            maxlength="150"
+            placeholder="talleres…"
             :disabled="guardando"
-            fluid
-            data-test="fecha-corte"
-          />
-          <small
-            v-if="enviado && errores.fecha"
-            class="text-xs text-red-600"
-          >{{ errores.fecha }}</small>
-        </div>
-        <div class="flex flex-col gap-1.5 sm:col-span-2">
-          <label
-            for="av-desc"
-            class="text-sm font-medium text-slate-700"
-          >Qué se hizo (opcional)</label>
-          <Textarea
-            id="av-desc"
-            v-model="form.descripcion"
-            rows="2"
-            auto-resize
-            maxlength="2000"
-            placeholder="Huertos instalados en la zona alta…"
-            :disabled="guardando"
-            fluid
+            class="w-full min-w-0"
           />
         </div>
       </div>
-      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <p class="text-xs text-slate-500">
-          Se guarda como borrador. Después adjunta la evidencia y envíalo.
-        </p>
+
+      <div class="flex flex-col gap-1.5 sm:col-span-2">
+        <label
+          for="act-desc"
+          class="text-sm font-medium text-slate-700"
+        >Descripción (opcional)</label>
+        <Textarea
+          id="act-desc"
+          v-model="form.descripcion"
+          rows="3"
+          auto-resize
+          :disabled="guardando"
+        />
+      </div>
+      <div class="flex flex-col gap-1.5 sm:col-span-2">
+        <label
+          for="act-fuentes"
+          class="text-sm font-medium text-slate-700"
+        >Fuentes de verificación (opcional)</label>
+        <Textarea
+          id="act-fuentes"
+          v-model="form.fuentes"
+          rows="2"
+          auto-resize
+          placeholder="Listas de asistencia, actas, registro fotográfico…"
+          :disabled="guardando"
+        />
+      </div>
+
+      <div class="flex justify-end gap-2 sm:col-span-2">
+        <Button
+          type="button"
+          label="Cancelar"
+          severity="secondary"
+          text
+          :disabled="guardando"
+          @click="visible = false"
+        />
         <Button
           type="submit"
-          label="Guardar borrador"
-          icon="pi pi-save"
-          size="small"
+          label="Crear actividad"
           :loading="guardando"
-          data-test="guardar-borrador"
+          data-test="guardar-actividad"
         />
       </div>
     </form>
-
-    <!-- Avances registrados -->
-    <h3 class="mb-2 text-sm font-semibold text-slate-700">
-      {{ puedeRegistrar ? 'Mis avances' : 'Avances enviados' }}
-    </h3>
-    <p
-      v-if="cargando"
-      class="py-4 text-center text-sm text-slate-400"
-      aria-busy="true"
-    >
-      Cargando…
-    </p>
-    <Message
-      v-else-if="errorCarga"
-      severity="error"
-      size="small"
-    >
-      {{ errorCarga }}
-    </Message>
-    <p
-      v-else-if="avances.length === 0"
-      class="rounded-lg bg-slate-50 p-4 text-center text-sm text-slate-500"
-      data-test="sin-avances"
-    >
-      {{ puedeRegistrar ? 'Todavía no registraste avances aquí.' : 'Todavía no hay avances enviados.' }}
-    </p>
-
-    <ul
-      v-else
-      class="space-y-3"
-    >
-      <li
-        v-for="a in avances"
-        :key="a.id"
-        class="rounded-lg border border-slate-200 p-4"
-        data-test="avance"
-      >
-        <div class="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <p
-              v-if="valorTexto(a)"
-              class="text-lg font-semibold tabular-nums text-slate-800"
-              data-test="avance-valor"
-            >
-              {{ valorTexto(a) }}
-            </p>
-            <p class="text-xs text-slate-500">
-              Al {{ formatoFecha(a.fechaCorte) }}<template v-if="!puedeRegistrar">
-                · {{ a.autor.nombre }}
-              </template>
-            </p>
-          </div>
-          <Tag
-            :value="ESTADOS[a.estado].label"
-            :icon="ESTADOS[a.estado].icono"
-            :class="ESTADOS[a.estado].clases"
-            rounded
-            data-test="avance-estado"
-          />
-        </div>
-        <p
-          v-if="a.descripcion"
-          class="mt-2 whitespace-pre-line text-sm text-slate-700"
-        >
-          {{ a.descripcion }}
-        </p>
-        <p
-          v-if="a.estado === 'OBSERVADO' && a.observacion"
-          class="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800"
-        >
-          <span class="font-medium">Observación:</span> {{ a.observacion }}
-        </p>
-        <p
-          v-if="revisionTexto(a)"
-          class="mt-1.5 text-xs text-slate-500"
-          data-test="avance-revision"
-        >
-          {{ revisionTexto(a) }}
-        </p>
-
-        <!-- Evidencias -->
-        <div class="mt-3">
-          <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs font-medium text-slate-600">
-              Evidencias ({{ a.evidencias.filter((e) => e.vigente).length }})
-            </p>
-            <!-- RN-08 (SGP-134): lo enviado no se toca -->
-            <span
-              v-if="a.estado !== 'BORRADOR' && a.evidencias.length"
-              class="inline-flex items-center gap-1 text-xs text-slate-500"
-              title="Las evidencias de un avance enviado no se pueden quitar ni modificar."
-              data-test="evidencias-bloqueadas"
-            >
-              <i
-                class="pi pi-lock text-[10px]"
-                aria-hidden="true"
-              />Enviadas: no se pueden quitar ni modificar
-            </span>
-          </div>
-          <ListaEvidencias
-            :proyecto-id="proyectoId"
-            :avance-id="a.id"
-            :evidencias="a.evidencias"
-            :puede-quitar="puedeRegistrar && a.estado === 'BORRADOR'"
-            :quitando-id="trabajando"
-            :puede-anular="puedeRevisar && a.estado !== 'BORRADOR'"
-            :puede-versionar="puedeRegistrar && a.estado === 'OBSERVADO'"
-            :versionando-id="versionando"
-            @quitar="(id) => quitarEvidencia(a, id)"
-            @anulada="(ev) => evidenciaAnulada(a, ev)"
-            @nueva-version="(id, archivo) => nuevaVersion(a, id, archivo)"
-          />
-          <p
-            v-if="puedeRegistrar && a.estado === 'OBSERVADO' && a.evidencias.length"
-            class="mt-1.5 text-xs text-slate-500"
-            data-test="ayuda-version"
-          >
-            Para corregir una evidencia, sube una nueva versión: la anterior queda en el historial.
-          </p>
-
-          <label
-            v-if="editable(a)"
-            :class="[
-              'mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed px-3 py-3 text-sm transition-colors',
-              subiendo === a.id ? 'border-violet-300 bg-violet-50 text-violet-700' : 'border-slate-300 text-slate-600 hover:border-violet-400 hover:bg-violet-50/50',
-            ]"
-            data-test="adjuntar"
-          >
-            <i :class="subiendo === a.id ? 'pi pi-spin pi-spinner' : 'pi pi-paperclip'" />
-            {{
-              subiendo === a.id
-                ? 'Subiendo…'
-                : a.estado === 'OBSERVADO'
-                  ? `Adjuntar otra evidencia (PDF, JPG, PNG o WEBP, hasta ${MAX_ARCHIVO_MB} MB)`
-                  : `Adjuntar evidencia (PDF, JPG, PNG o WEBP, hasta ${MAX_ARCHIVO_MB} MB)`
-            }}
-            <input
-              type="file"
-              class="sr-only"
-              multiple
-              :accept="EXTENSIONES_ADMITIDAS"
-              :disabled="subiendo === a.id"
-              data-test="input-archivo"
-              @change="adjuntar(a, $event)"
-            >
-          </label>
-        </div>
-
-        <!-- Revisión del Administrador (SGP-96) -->
-        <AccionesRevision
-          v-if="puedeRevisar && a.estado === 'ENVIADO'"
-          class="mt-3 border-t border-slate-100 pt-3"
-          :proyecto-id="proyectoId"
-          :avance-id="a.id"
-          :puede-aprobar="evidenciasValidas(a).length > 0"
-          @revisado="revisado"
-        />
-
-        <!-- Acciones -->
-        <div
-          v-if="editable(a)"
-          class="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3"
-        >
-          <span
-            v-if="evidenciasValidas(a).length === 0"
-            class="mr-auto text-xs text-amber-700"
-            data-test="falta-evidencia"
-          >
-            {{ a.evidencias.length ? 'Sus evidencias están anuladas: adjunta una válida para reenviarlo.' : 'Adjunta al menos una evidencia para poder enviarlo.' }}
-          </span>
-          <Button
-            v-if="a.estado === 'BORRADOR'"
-            label="Eliminar"
-            icon="pi pi-trash"
-            severity="danger"
-            text
-            size="small"
-            data-test="eliminar-avance"
-            @click="pedirEliminar(a)"
-          />
-          <Button
-            :label="a.estado === 'OBSERVADO' ? 'Reenviar a revisión' : 'Enviar a revisión'"
-            icon="pi pi-send"
-            size="small"
-            :disabled="evidenciasValidas(a).length === 0"
-            :loading="trabajando === a.id"
-            data-test="enviar-avance"
-            @click="enviarARevision(a)"
-          />
-        </div>
-      </li>
-    </ul>
   </Dialog>
 </template>

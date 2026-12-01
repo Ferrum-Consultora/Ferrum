@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import pdfmake from 'pdfmake';
+import type PdfMake from 'pdfmake';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import type { UsuarioAutenticado } from '../auth/types/auth.types';
 import { MarcoLogicoService } from '../marco-logico/services/marco-logico.service';
@@ -14,11 +14,19 @@ const Roboto = require('pdfmake/fonts/Roboto') as {
   Roboto: { normal: string; bold: string; italics: string; bolditalics: string };
 };
 
-let fontsListas = false;
-function asegurarFuentes(): void {
-  if (fontsListas) return;
-  pdfmake.addFonts(Roboto);
-  fontsListas = true;
+/**
+ * pdfmake se carga al generar el primer PDF, no al importar el módulo: depende de fontkit, que es ESM, y Jest no lo
+ * puede cargar. Cargado al inicio, rompía todas las pruebas e2e aunque ninguna genere un PDF. En ejecución normal
+ * (Node 22 o más) no cambia nada.
+ */
+let motorPdf: typeof PdfMake | undefined;
+function pdfmake(): typeof PdfMake {
+  if (!motorPdf) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    motorPdf = require('pdfmake') as typeof PdfMake;
+    motorPdf.addFonts(Roboto);
+  }
+  return motorPdf;
 }
 
 const ETIQUETA_ESTADO: Record<string, string> = {
@@ -67,8 +75,7 @@ export class ReportesService {
       this.proyectos.obtenerPorId(proyectoId),
       this.marcoLogico.arbol(proyectoId, usuario),
     ]);
-    asegurarFuentes();
-    return pdfmake.createPdf(this.definirPdf(proyecto, arbol)).getBuffer();
+    return pdfmake().createPdf(this.definirPdf(proyecto, arbol)).getBuffer();
   }
 
   async generarExcel(proyectoId: string, usuario?: UsuarioAutenticado): Promise<Buffer> {

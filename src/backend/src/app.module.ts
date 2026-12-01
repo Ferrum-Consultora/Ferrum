@@ -18,6 +18,7 @@ import { AvancesModule } from './modules/seguimiento/avances.module';
 import { FinanzasModule } from './modules/finanzas/finanzas.module';
 import { NotificacionesModule } from './modules/notificaciones/notificaciones.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
+import { TareasModule } from './modules/tareas/tareas.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { ReportesModule } from './modules/reportes/reportes.module';
           DB_PASSWORD: config.get('DB_PASSWORD'),
           DB_NAME: config.get('DB_NAME'),
           DB_SSL: String(config.get('DB_SSL')),
+          DB_POOL_MAX: String(config.get('DB_POOL_MAX')),
         }),
         autoLoadEntities: true,
       }),
@@ -52,6 +54,7 @@ import { ReportesModule } from './modules/reportes/reportes.module';
     FinanzasModule,
     NotificacionesModule,
     ReportesModule,
+    TareasModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

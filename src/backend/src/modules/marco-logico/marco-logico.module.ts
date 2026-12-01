@@ -23,6 +23,7 @@ import { TareasService } from './services/tareas.service';
   imports: [TypeOrmModule.forFeature([Proyecto, ProyectoEquipo, ProyectoSupervisor, Resultado, Iov, Actividad, ActividadSesion, Tarea])],
   controllers: [MarcoLogicoController, ActividadesController, TareasController, SeguimientoController],
   providers: [MarcoLogicoService, ActividadesService, TareasService, SeguimientoService, ProcesoRetrasosService, CumplimientoService],
-  exports: [MarcoLogicoService],
+  // MarcoLogicoService lo usan los reportes; la revisión de retrasos también la lanza la tarea programada
+  exports: [MarcoLogicoService, ProcesoRetrasosService],
 })
 export class MarcoLogicoModule {}

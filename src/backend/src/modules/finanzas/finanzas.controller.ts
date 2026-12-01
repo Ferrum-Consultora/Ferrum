@@ -11,7 +11,7 @@ import { RegistrarDesembolsoDto, RegistrarGastoDto } from './dto/finanzas.dto';
 import { FinanzasService } from './finanzas.service';
 
 const uuid = new ParseUUIDPipe();
-const archivo = { archivo: { type: 'string', format: 'binary', description: 'Comprobante: PDF, JPG, PNG o WEBP, hasta 25 MB' } };
+const archivo = { archivo: { type: 'string', format: 'binary', description: 'Comprobante: PDF, JPG, PNG o WEBP, hasta 25 MB (o MAX_ARCHIVO_MB)' } };
 
 /** SGP-117: desembolsos recibidos y gastos por actividad, con saldo y % de ejecución presupuestaria. */
 @ApiTags('Finanzas')

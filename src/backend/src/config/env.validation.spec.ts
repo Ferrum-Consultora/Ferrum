@@ -35,4 +35,22 @@ describe('validateEnv', () => {
   it('informa las variables faltantes', () => {
     expect(() => validateEnv({})).toThrow(/DB_USER/);
   });
+
+  describe('despliegue en Vercel', () => {
+    it('no arranca con almacenamiento local: el disco de Vercel es temporal', () => {
+      expect(() => validateEnv({ ...base, VERCEL: '1' })).toThrow(/STORAGE_DRIVER: en Vercel el disco es temporal/);
+      expect(validateEnv({ ...base, VERCEL: '1', STORAGE_DRIVER: 's3' }).STORAGE_DRIVER).toBe('s3');
+    });
+
+    it('acepta tope de archivo, pool y secreto de tareas válidos', () => {
+      const env = validateEnv({ ...base, MAX_ARCHIVO_MB: '4', DB_POOL_MAX: '3', CRON_SECRET: 'c'.repeat(40) });
+      expect(env.MAX_ARCHIVO_MB).toBe(4);
+      expect(env.DB_POOL_MAX).toBe(3);
+    });
+
+    it('rechaza un tope mayor a 25 MB y un secreto de tareas corto', () => {
+      expect(() => validateEnv({ ...base, MAX_ARCHIVO_MB: '50' })).toThrow(/MAX_ARCHIVO_MB/);
+      expect(() => validateEnv({ ...base, CRON_SECRET: 'corto' })).toThrow(/CRON_SECRET/);
+    });
+  });
 });

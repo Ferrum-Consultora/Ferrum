@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { enVercel } from '../../../common/entorno';
 import { msHastaProximaEjecucion } from '../utils/estado-efectivo';
 
 export interface ResultadoProcesoRetrasos {
@@ -23,6 +24,8 @@ export class ProcesoRetrasosService implements OnApplicationBootstrap, OnApplica
   constructor(private readonly ds: DataSource) {}
 
   onApplicationBootstrap(): void {
+    // En Vercel no hay proceso vivo: la lanza la tarea programada GET /api/tareas/programadas
+    if (enVercel()) return;
     this.programar();
   }
 

@@ -8,8 +8,18 @@ export interface ArchivoSubido {
   buffer: Buffer;
 }
 
-/** Máximo por archivo: 25 MB (RN-04, igual que el CHECK de `evidencias.tamano_bytes`). */
-export const TAMANO_MAXIMO = 25 * 1024 * 1024;
+/** Máximo por archivo según RN-04: 25 MB (igual que el CHECK de `evidencias.tamano_bytes`). */
+export const MB_MAXIMO_RN04 = 25;
+
+/**
+ * Máximo vigente en MB. MAX_ARCHIVO_MB lo puede bajar (nunca subir): en Vercel el cuerpo de una petición no puede
+ * pasar de 4,5 MB, así que allí se configura 4. Se lee al usarlo, no al importar, para respetar el .env.
+ */
+export function mbMaximo(): number {
+  const n = Number(process.env.MAX_ARCHIVO_MB);
+  return Number.isFinite(n) && n >= 1 && n <= MB_MAXIMO_RN04 ? n : MB_MAXIMO_RN04;
+}
+export const tamanoMaximo = () => mbMaximo() * 1024 * 1024;
 
 /** Tipos de evidencia admitidos (los mismos que permite la base de datos). */
 export const TIPOS_ADMITIDOS = {
@@ -40,8 +50,8 @@ export function detectarTipo(contenido: Buffer): MimeAdmitido | null {
 /** Motivo por el que se rechaza un archivo, o null si se acepta. */
 export function motivoRechazo(archivo: ArchivoSubido | undefined): string | null {
   if (!archivo || archivo.size === 0) return 'Adjunta un archivo: el campo "archivo" llegó vacío.';
-  if (archivo.size > TAMANO_MAXIMO) {
-    return `El archivo pesa ${(archivo.size / 1024 / 1024).toFixed(1)} MB y el máximo es 25 MB.`;
+  if (archivo.size > tamanoMaximo()) {
+    return `El archivo pesa ${(archivo.size / 1024 / 1024).toFixed(1)} MB y el máximo es ${mbMaximo()} MB.`;
   }
   if (!detectarTipo(archivo.buffer)) {
     return `El archivo "${archivo.originalname}" no es de un tipo admitido. Solo se aceptan ${LISTA_TIPOS}.`;

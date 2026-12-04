@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
+import { enVercel } from '../../common/entorno';
 import { MailService } from '../../infrastructure/mail/mail.service';
 import {
   ESPERAS_REINTENTO_MIN,
@@ -57,6 +58,8 @@ export class ColaCorreoService implements OnApplicationBootstrap, OnApplicationS
   onApplicationBootstrap(): void {
     // En las pruebas la cola se procesa a mano, para que el resultado no dependa del reloj.
     if (this.config.get<string>('NODE_ENV') === 'test' || process.env.NODE_ENV === 'test') return;
+    // En Vercel no hay proceso vivo: envía DespachoCorreoInterceptor tras cada cambio y reintenta la tarea programada
+    if (enVercel()) return;
     this.temporizador = setInterval(() => void this.procesar().catch((e: unknown) => this.logger.error(mensaje(e))), INTERVALO_MS);
     this.temporizador.unref();
   }

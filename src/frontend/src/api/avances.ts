@@ -48,8 +48,14 @@ export interface NuevoAvance {
   descripcion?: string;
 }
 
-/** Tipos y tamaño que acepta el servidor (RN-04). Se revisan también aquí para avisar antes de subir. */
-export const TAMANO_MAXIMO = 25 * 1024 * 1024;
+/**
+ * Tipos y tamaño que acepta el servidor (RN-04). Se revisan también aquí para avisar antes de subir.
+ * El tope es 25 MB; VITE_MAX_ARCHIVO_MB lo baja en el despliegue en Vercel (allí una petición no pasa de 4,5 MB),
+ * y debe coincidir con MAX_ARCHIVO_MB del backend.
+ */
+const mbConfigurado = Number(import.meta.env.VITE_MAX_ARCHIVO_MB);
+export const MAX_ARCHIVO_MB = Number.isFinite(mbConfigurado) && mbConfigurado >= 1 && mbConfigurado <= 25 ? mbConfigurado : 25;
+export const TAMANO_MAXIMO = MAX_ARCHIVO_MB * 1024 * 1024;
 export const EXTENSIONES_ADMITIDAS = '.pdf,.jpg,.jpeg,.png,.webp';
 const MIMES_ADMITIDOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 
@@ -57,7 +63,7 @@ const MIMES_ADMITIDOS = ['application/pdf', 'image/jpeg', 'image/png', 'image/we
 export function motivoArchivoInvalido(archivo: File): string | null {
   if (archivo.size === 0) return `"${archivo.name}" está vacío.`;
   if (archivo.size > TAMANO_MAXIMO) {
-    return `"${archivo.name}" pesa ${(archivo.size / 1024 / 1024).toFixed(1)} MB y el máximo es 25 MB.`;
+    return `"${archivo.name}" pesa ${(archivo.size / 1024 / 1024).toFixed(1)} MB y el máximo es ${MAX_ARCHIVO_MB} MB.`;
   }
   const extension = archivo.name.toLowerCase().split('.').pop() ?? '';
   if (!MIMES_ADMITIDOS.includes(archivo.type) && !['pdf', 'jpg', 'jpeg', 'png', 'webp'].includes(extension)) {

@@ -7,7 +7,7 @@ import Message from 'primevue/message';
 import Select from 'primevue/select';
 import { useToast } from 'primevue/usetoast';
 import { reactive, ref, watch } from 'vue';
-import { EXTENSIONES_ADMITIDAS, motivoArchivoInvalido } from '@/api/avances';
+import { EXTENSIONES_ADMITIDAS, MAX_ARCHIVO_MB, motivoArchivoInvalido } from '@/api/avances';
 import { hoyBolivia, registrarGasto, type FinanzasProyecto } from '@/api/finanzas';
 import { mensajeDeError } from '@/utils/errores';
 import { formatoMonto } from '@/utils/formato';
@@ -170,7 +170,7 @@ async function guardar() {
           data-test="input-comprobante"
           @change="elegir"
         >
-        <small class="text-xs text-slate-500">Factura o recibo: PDF, JPG, PNG o WEBP, hasta 25 MB.</small>
+        <small class="text-xs text-slate-500">Factura o recibo: PDF, JPG, PNG o WEBP, hasta {{ MAX_ARCHIVO_MB }} MB.</small>
       </div>
       <Message
         v-for="(m, k) in errores"

@@ -13,6 +13,8 @@ export function buildDataSourceOptions(env: NodeJS.ProcessEnv): DataSourceOption
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
     ssl: ['true', '1'].includes(String(env.DB_SSL).toLowerCase()) ? { rejectUnauthorized: false } : false,
+    // Pool chico y que suelta las conexiones ociosas: en Vercel cada instancia abre el suyo contra el pooler
+    extra: { max: Number(env.DB_POOL_MAX ?? 10), idleTimeoutMillis: 10_000, connectionTimeoutMillis: 10_000 },
     synchronize: false,
     migrationsRun: false,
     migrationsTableName: 'typeorm_migrations',

@@ -5,11 +5,16 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { enVercel } from './common/entorno';
 import { ProblemDetailsFilter } from './common/filters/problem-details.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
+
+  // En Vercel la petición llega por su proxy, que pone la IP real del usuario en X-Forwarded-For (y la sobrescribe,
+  // así que no se puede falsificar). Sin esto, el límite de intentos de login contaría a todos como una sola IP.
+  if (enVercel()) app.getHttpAdapter().getInstance().set('trust proxy', true);
 
   app.use(helmet());
   app.use(cookieParser());

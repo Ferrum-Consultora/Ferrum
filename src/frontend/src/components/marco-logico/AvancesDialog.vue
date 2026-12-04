@@ -10,6 +10,7 @@ import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, reactive, ref, watch } from 'vue';
 import {
+  MAX_ARCHIVO_MB,
   crearAvance,
   editarAvance,
   eliminarAvance,
@@ -547,8 +548,8 @@ const valorTexto = (a: Avance) =>
               subiendo === a.id
                 ? 'Subiendo…'
                 : a.estado === 'OBSERVADO'
-                  ? 'Adjuntar otra evidencia (PDF, JPG, PNG o WEBP, hasta 25 MB)'
-                  : 'Adjuntar evidencia (PDF, JPG, PNG o WEBP, hasta 25 MB)'
+                  ? `Adjuntar otra evidencia (PDF, JPG, PNG o WEBP, hasta ${MAX_ARCHIVO_MB} MB)`
+                  : `Adjuntar evidencia (PDF, JPG, PNG o WEBP, hasta ${MAX_ARCHIVO_MB} MB)`
             }}
             <input
               type="file"

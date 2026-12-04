@@ -37,6 +37,8 @@ export class EnvironmentVariables {
   @IsString() DB_PASSWORD: string;
   @IsString() @IsNotEmpty() DB_NAME: string;
   @Transform(toBool) @IsBoolean() DB_SSL: boolean = false;
+  // Conexiones abiertas por instancia. En Vercel cada función tiene su propio pool: mantenerlo chico (3).
+  @Transform(({ value }) => Number(value)) @IsInt() @Min(1) @Max(50) DB_POOL_MAX: number = 10;
 
   // JWT (ADR-004): access 15 min, refresh 7 días
   @IsString() @MinLength(32) JWT_ACCESS_SECRET: string;
@@ -55,6 +57,11 @@ export class EnvironmentVariables {
   @ValidateIf((o: EnvironmentVariables) => o.STORAGE_DRIVER === 's3') @IsString() @IsNotEmpty() S3_SECRET_KEY?: string;
   @ValidateIf((o: EnvironmentVariables) => o.STORAGE_DRIVER === 's3') @IsString() @IsNotEmpty() S3_BUCKET?: string;
   @Transform(toBool) @IsBoolean() S3_FORCE_PATH_STYLE: boolean = true;
+  // Tope por archivo en MB (RN-04: 25). En Vercel el cuerpo de una petición no pasa de 4,5 MB: usar 4.
+  @IsOptional() @Transform(({ value }) => Number(value)) @IsInt() @Min(1) @Max(25) MAX_ARCHIVO_MB?: number;
+
+  // Secreto de las tareas programadas (GET /api/tareas/programadas). Sin él, ese endpoint no responde.
+  @IsOptional() @IsString() @MinLength(32) CRON_SECRET?: string;
 
   // Correo (RF-33, RF-35). smtp: Mailpit en desarrollo o Gmail; brevo: API HTTPS de Brevo, para servidores
   // que bloquean los puertos SMTP (Render, Railway y DigitalOcean lo hacen en sus planes gratuitos).
@@ -74,10 +81,13 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
     exposeDefaultValues: true,
   });
   const errors = validateSync(parsed, { skipMissingProperties: false });
-  if (errors.length > 0) {
-    const detalle = errors
-      .map((e) => `  - ${e.property}: ${Object.values(e.constraints ?? {}).join(', ')}`)
-      .join('\n');
+  const problemas = errors.map((e) => `  - ${e.property}: ${Object.values(e.constraints ?? {}).join(', ')}`);
+  // En Vercel el disco de cada función es temporal: los archivos subidos se perderían.
+  if (config.VERCEL && parsed.STORAGE_DRIVER === 'local') {
+    problemas.push('  - STORAGE_DRIVER: en Vercel el disco es temporal; usa STORAGE_DRIVER=s3 (p. ej. Supabase Storage)');
+  }
+  if (problemas.length > 0) {
+    const detalle = problemas.join('\n');
     throw new Error(`Variables de entorno inválidas o faltantes:\n${detalle}\n(Revise el archivo .env; use .env.example como base.)`);
   }
   return parsed;

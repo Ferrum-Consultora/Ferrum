@@ -1,4 +1,4 @@
-import { detectarTipo, motivoRechazo, nombreLimpio, sha256, TAMANO_MAXIMO, type ArchivoSubido } from './archivo';
+import { detectarTipo, mbMaximo, motivoRechazo, nombreLimpio, sha256, tamanoMaximo, type ArchivoSubido } from './archivo';
 
 const PDF = Buffer.from('%PDF-1.7\n%âãÏÓ\n1 0 obj');
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
@@ -36,7 +36,7 @@ describe('motivoRechazo', () => {
   });
 
   it('rechaza lo que pasa de 25 MB, diciendo cuánto pesa', () => {
-    const motivo = motivoRechazo(archivo(PDF, { size: TAMANO_MAXIMO + 1 }));
+    const motivo = motivoRechazo(archivo(PDF, { size: tamanoMaximo() + 1 }));
     expect(motivo).toContain('25 MB');
     expect(motivo).toContain('25.0 MB');
   });
@@ -65,5 +65,23 @@ describe('nombreLimpio y sha256', () => {
 
   it('calcula la huella SHA-256 en hexadecimal', () => {
     expect(sha256(Buffer.from('abc'))).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  });
+
+  describe('MAX_ARCHIVO_MB (despliegue en Vercel)', () => {
+    afterEach(() => delete process.env.MAX_ARCHIVO_MB);
+
+    it('baja el tope y lo dice en el mensaje', () => {
+      process.env.MAX_ARCHIVO_MB = '4';
+      expect(mbMaximo()).toBe(4);
+      expect(motivoRechazo(archivo(PDF, { size: 4 * 1024 * 1024 + 1 }))).toContain('el máximo es 4 MB');
+      expect(motivoRechazo(archivo(PDF, { size: 4 * 1024 * 1024 }))).toBeNull();
+    });
+
+    it('nunca sube de 25 MB ni acepta valores inválidos', () => {
+      for (const v of ['100', '0', '-3', 'abc', '']) {
+        process.env.MAX_ARCHIVO_MB = v;
+        expect(mbMaximo()).toBe(25);
+      }
+    });
   });
 });

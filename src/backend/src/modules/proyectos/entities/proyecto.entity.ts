@@ -55,6 +55,10 @@ export class Proyecto {
   })
   estado!: EstadoProyecto;
 
+  /**
+   * Cumplimiento formal (0–100): rollup de indicadores con avances aprobados.
+   * No confundir con el promedio de actividades (`avanceTrabajoPct` en el listado).
+   */
   @Column({
     name: 'cumplimiento_pct',
     type: 'numeric',

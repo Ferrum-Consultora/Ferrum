@@ -119,8 +119,8 @@ defineExpose({ cargar });
               Cuotas de desembolso
             </h2>
             <p class="mt-0.5 max-w-xl text-sm text-slate-500">
-              El financiador entrega el presupuesto por cuotas. Cada cuota se habilita solo, en orden, cuando el cumplimiento
-              de los avances aprobados llega a sus condiciones.
+              El financiador entrega el presupuesto por cuotas. Cada cuota se habilita solo, en orden, cuando el
+              <strong>cumplimiento con evidencia</strong> (indicadores aprobados) llega a sus condiciones — no el avance de trabajo.
             </p>
           </div>
           <Button

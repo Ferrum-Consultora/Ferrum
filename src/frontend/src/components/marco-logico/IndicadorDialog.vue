@@ -258,7 +258,7 @@ async function guardar() {
         <label
           for="iov-peso"
           class="text-sm font-medium text-slate-700"
-        >Peso (opcional)</label>
+        >Peso en el resultado (opcional)</label>
         <InputNumber
           v-model="form.peso"
           input-id="iov-peso"
@@ -266,8 +266,12 @@ async function guardar() {
           :max="100"
           suffix=" %"
           :max-fraction-digits="2"
+          placeholder="Vacío = partes iguales"
           :disabled="guardando"
         />
+        <p class="text-xs text-slate-500">
+          Los indicadores del mismo resultado suman 100 %. Vacío = el sistema reparte en partes iguales.
+        </p>
       </div>
       <div class="flex flex-col gap-1.5">
         <label

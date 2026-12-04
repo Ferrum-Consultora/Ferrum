@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
+import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
@@ -19,7 +20,13 @@ const props = defineProps<{
 }>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ guardado: [] }>();
-const form = reactive({ nombre: '', responsableId: null as string | null, fechaLimite: '', estado: 'PENDIENTE' as EstadoTarea });
+const form = reactive({
+  nombre: '',
+  responsableId: null as string | null,
+  fechaLimite: '',
+  estado: 'PENDIENTE' as EstadoTarea,
+  peso: null as number | null,
+});
 const estados = [
   { value: 'PENDIENTE', label: 'Pendiente' },
   { value: 'EN_CURSO', label: 'En curso' },
@@ -30,8 +37,11 @@ const error = ref('');
 watch(visible, (abierta) => {
   if (!abierta) return;
   Object.assign(form, {
-    nombre: props.tarea?.nombre ?? '', responsableId: props.tarea?.responsableId ?? null,
-    fechaLimite: props.tarea?.fechaLimite ?? '', estado: props.tarea?.estado ?? 'PENDIENTE',
+    nombre: props.tarea?.nombre ?? '',
+    responsableId: props.tarea?.responsableId ?? null,
+    fechaLimite: props.tarea?.fechaLimite ?? '',
+    estado: props.tarea?.estado ?? 'PENDIENTE',
+    peso: props.tarea?.peso ?? null,
   });
   error.value = '';
 });
@@ -45,12 +55,18 @@ async function guardar() {
   guardando.value = true;
   error.value = '';
   try {
-    const datos = { nombre: form.nombre.trim(), responsableId: form.responsableId || null, fechaLimite: form.fechaLimite || null };
+    const datos = {
+      nombre: form.nombre.trim(),
+      responsableId: form.responsableId || null,
+      fechaLimite: form.fechaLimite || null,
+      ...(form.peso === null ? {} : { peso: form.peso }),
+    };
     if (props.tarea) await editarTarea(props.proyectoId, props.tarea.id, { ...datos, estado: form.estado });
     else await crearTarea(props.proyectoId, props.actividadId, {
       nombre: datos.nombre,
       ...(datos.responsableId ? { responsableId: datos.responsableId } : {}),
       ...(datos.fechaLimite ? { fechaLimite: datos.fechaLimite } : {}),
+      ...(form.peso === null ? {} : { peso: form.peso }),
     });
     emit('guardado');
     visible.value = false;
@@ -114,6 +130,24 @@ async function guardar() {
           :max="fechaFinActividad"
           :disabled="guardando"
         />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label for="tarea-peso">Peso en la actividad (opcional)</label>
+        <InputNumber
+          v-model="form.peso"
+          input-id="tarea-peso"
+          :min="0"
+          :max="100"
+          :max-fraction-digits="2"
+          suffix=" %"
+          placeholder="Vacío = partes iguales"
+          :disabled="guardando"
+          fluid
+          data-test="tarea-peso"
+        />
+        <p class="text-xs text-slate-500">
+          Las tareas de la actividad suman 100 %. Vacío = el sistema reparte en partes iguales.
+        </p>
       </div>
       <p class="text-xs text-slate-500">
         La actividad finaliza el {{ formatoFecha(fechaFinActividad) }}. La fecha límite de la tarea debe ser igual o anterior.

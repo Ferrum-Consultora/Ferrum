@@ -14,6 +14,7 @@ import { Resultado } from '../entities/resultado.entity';
 import type { ArbolMarcoLogico, ResultadoVista } from '../types/marco-logico.types';
 import { codigoPg, esViolacionFk } from '../utils/errores-pg';
 import { compararCodigos, estadoEfectivo, hoyIso } from '../utils/estado-efectivo';
+import { pesosAlAgregar, pesosTrasEliminar } from '../utils/pesos';
 
 const MSG_RESULTADO_DUPLICADO = 'Ya existe un resultado con ese código en el proyecto.';
 const MSG_INDICADOR_DUPLICADO = 'Ya existe un indicador con ese código en el resultado.';
@@ -72,13 +73,18 @@ export class MarcoLogicoService {
 
   async crearResultado(proyectoId: string, dto: CrearResultadoDto): Promise<Resultado> {
     await this.proyectoEditable(proyectoId);
-    const objetivoEspecificoId = await this.validarObjetivo(proyectoId, dto.objetivoEspecificoId);
+    const objetivoEspecificoId = await this.exigirObjetivo(proyectoId, dto.objetivoEspecificoId);
+    const hermanos = await this.resultados.find({ where: { objetivoEspecificoId }, select: { id: true, peso: true } });
+    const reparto = pesosAlAgregar(hermanos.length, dto.peso);
     try {
+      for (let i = 0; i < hermanos.length; i++) {
+        await this.resultados.update(hermanos[i]!.id, { peso: reparto.existentes[i]! });
+      }
       const r = await this.resultados.save(
         this.resultados.create({
           codigo: dto.codigo,
           descripcion: dto.descripcion,
-          peso: dto.peso,
+          peso: reparto.nuevo,
           proyectoId,
           objetivoEspecificoId,
         }),
@@ -94,41 +100,55 @@ export class MarcoLogicoService {
   async editarResultado(proyectoId: string, resultadoId: string, dto: EditarResultadoDto): Promise<Resultado> {
     await this.proyectoEditable(proyectoId);
     const r = await this.resultado(proyectoId, resultadoId);
-    const cambiaPeso = dto.peso !== undefined && dto.peso !== r.peso;
+    const oeAnterior = r.objetivoEspecificoId;
     if (dto.codigo !== undefined) r.codigo = dto.codigo;
     if (dto.descripcion !== undefined) r.descripcion = dto.descripcion;
-    if (dto.peso !== undefined) r.peso = dto.peso;
     if (dto.objetivoEspecificoId !== undefined) {
-      r.objetivoEspecificoId = await this.validarObjetivo(proyectoId, dto.objetivoEspecificoId);
+      r.objetivoEspecificoId = await this.exigirObjetivo(proyectoId, dto.objetivoEspecificoId);
     }
+    if (dto.peso !== undefined) r.peso = dto.peso;
     try {
       const guardado = await this.resultados.save(r);
-      // SGP-95: el peso del resultado cambia el promedio del proyecto
-      if (cambiaPeso) await this.cumplimiento.desdeProyecto(proyectoId);
-      return guardado;
+      if (dto.objetivoEspecificoId !== undefined && dto.objetivoEspecificoId !== oeAnterior) {
+        await this.igualarPesosResultados(oeAnterior);
+        await this.igualarPesosResultados(guardado.objetivoEspecificoId);
+      } else if (dto.peso !== undefined) {
+        await this.igualarPesosResultados(guardado.objetivoEspecificoId);
+      }
+      await this.cumplimiento.desdeProyecto(proyectoId);
+      // Tras reequilibrar, devolver el peso actualizado (no el de antes del reparto).
+      return (await this.resultados.findOneByOrFail({ id: guardado.id }));
     } catch (e) {
       if (codigoPg(e) === '23505') throw new ConflictException(MSG_RESULTADO_DUPLICADO);
       throw e;
     }
   }
 
-  /** Valida que el OE pertenezca al proyecto; `undefined` no cambia, string vacío / null desvincula. */
-  private async validarObjetivo(
-    proyectoId: string,
-    objetivoEspecificoId: string | null | undefined,
-  ): Promise<string | null | undefined> {
-    if (objetivoEspecificoId === undefined) return undefined;
-    if (objetivoEspecificoId === null || objetivoEspecificoId === '') return null;
+  /** El OE es obligatorio y debe pertenecer al proyecto. */
+  private async exigirObjetivo(proyectoId: string, objetivoEspecificoId: string): Promise<string> {
+    if (!objetivoEspecificoId) {
+      throw new BadRequestException('El resultado debe vincularse a un objetivo específico.');
+    }
     const oe = await this.objetivos.findOne({ where: { id: objetivoEspecificoId, proyectoId } });
     if (!oe) throw new UnprocessableEntityException('El objetivo específico no pertenece a este proyecto.');
     return oe.id;
   }
 
+  private async igualarPesosResultados(objetivoEspecificoId: string): Promise<void> {
+    const hermanos = await this.resultados.find({ where: { objetivoEspecificoId }, order: { codigo: 'ASC' } });
+    const pesos = pesosTrasEliminar(hermanos.length);
+    for (let i = 0; i < hermanos.length; i++) {
+      await this.resultados.update(hermanos[i]!.id, { peso: pesos[i]! });
+    }
+  }
+
   async eliminarResultado(proyectoId: string, resultadoId: string): Promise<void> {
     await this.proyectoEditable(proyectoId);
     const r = await this.resultado(proyectoId, resultadoId);
+    const oeId = r.objetivoEspecificoId;
     try {
       await this.resultados.delete(r.id);
+      await this.igualarPesosResultados(oeId);
       await this.cumplimiento.desdeProyecto(proyectoId);
     } catch (e) {
       if (esViolacionFk(e)) {
@@ -144,10 +164,16 @@ export class MarcoLogicoService {
     if (dto.responsableId) await this.validarResponsable(proyectoId, dto.responsableId);
     const lineaBase = dto.lineaBase ?? 0;
     this.validarMeta(lineaBase, dto.meta);
-    await this.validarPeso(resultadoId, dto.peso ?? 0);
+    const hermanos = await this.indicadores.find({ where: { resultadoId }, select: { id: true, peso: true } });
+    const reparto = pesosAlAgregar(hermanos.length, dto.peso);
     try {
-      const i = await this.indicadores.save(this.indicadores.create({ ...dto, lineaBase, resultadoId }));
-      // SGP-95: un indicador nuevo (al 0 %) entra en el promedio de su resultado
+      for (let i = 0; i < hermanos.length; i++) {
+        await this.indicadores.update(hermanos[i]!.id, { peso: reparto.existentes[i]! });
+      }
+      const { peso: _p, ...resto } = dto;
+      const i = await this.indicadores.save(
+        this.indicadores.create({ ...resto, lineaBase, resultadoId, peso: reparto.nuevo }),
+      );
       await this.cumplimiento.desdeResultado(resultadoId);
       return i;
     } catch (e) {
@@ -164,9 +190,9 @@ export class MarcoLogicoService {
     const antes = { lineaBase: i.lineaBase, meta: i.meta, peso: i.peso };
     Object.assign(i, dto);
     this.validarMeta(i.lineaBase, i.meta);
-    if (dto.peso !== undefined) await this.validarPeso(resultadoId, dto.peso, i.id);
     try {
       const guardado = await this.indicadores.save(i);
+      if (dto.peso !== undefined) await this.igualarPesosIndicadores(resultadoId);
       // SGP-95: con otra base, meta o peso, lo ya aprobado vale otro %
       if (antes.lineaBase !== i.lineaBase || antes.meta !== i.meta || antes.peso !== i.peso) {
         await this.cumplimiento.desdeIndicador(i.id);
@@ -185,6 +211,7 @@ export class MarcoLogicoService {
     const i = await this.indicador(resultadoId, indicadorId);
     try {
       await this.indicadores.delete(i.id);
+      await this.igualarPesosIndicadores(resultadoId);
       await this.cumplimiento.desdeResultado(resultadoId);
     } catch (e) {
       if (esViolacionFk(e)) {
@@ -201,12 +228,11 @@ export class MarcoLogicoService {
     }
   }
 
-  /** La suma de los pesos de los indicadores de un resultado no puede superar el 100 %. */
-  private async validarPeso(resultadoId: string, peso: number, exceptoId?: string): Promise<void> {
-    const otros = await this.indicadores.find({ where: { resultadoId }, select: { id: true, peso: true } });
-    const suma = otros.filter((o) => o.id !== exceptoId).reduce((s, o) => s + o.peso, 0) + peso;
-    if (suma > 100.0001) {
-      throw new UnprocessableEntityException(`La suma de pesos de los indicadores del resultado no puede superar 100 % (quedaría en ${suma}).`);
+  private async igualarPesosIndicadores(resultadoId: string): Promise<void> {
+    const hermanos = await this.indicadores.find({ where: { resultadoId }, order: { codigo: 'ASC' } });
+    const pesos = pesosTrasEliminar(hermanos.length);
+    for (let i = 0; i < hermanos.length; i++) {
+      await this.indicadores.update(hermanos[i]!.id, { peso: pesos[i]! });
     }
   }
 

@@ -9,6 +9,7 @@ import { CrearTareaDto, EditarTareaDto } from '../dto/tarea.dto';
 import { Actividad } from '../entities/actividad.entity';
 import { Tarea } from '../entities/tarea.entity';
 import { esFechaValida } from '../utils/estado-efectivo';
+import { pesosAlAgregar, pesosTrasEliminar } from '../utils/pesos';
 import { ActividadesService } from './actividades.service';
 
 /**
@@ -31,7 +32,15 @@ export class TareasService {
     this.verificarPermiso(usuario, a);
     this.validarFechaLimite(dto.fechaLimite, a);
     if (dto.responsableId) await this.validarResponsable(proyectoId, dto.responsableId);
-    return this.tareas.save(this.tareas.create({ ...dto, actividadId }));
+    const hermanos = await this.tareas.find({ where: { actividadId }, select: { id: true, peso: true } });
+    const reparto = pesosAlAgregar(hermanos.length, dto.peso);
+    for (let i = 0; i < hermanos.length; i++) {
+      await this.tareas.update(hermanos[i]!.id, { peso: reparto.existentes[i]! });
+    }
+    const { peso: _p, ...resto } = dto;
+    const creada = await this.tareas.save(this.tareas.create({ ...resto, actividadId, peso: reparto.nuevo }));
+    await this.actividadesService.recalcularAvance(actividadId);
+    return creada;
   }
 
   async editar(proyectoId: string, tareaId: string, dto: EditarTareaDto, usuario: UsuarioAutenticado): Promise<Tarea> {
@@ -43,7 +52,14 @@ export class TareasService {
 
     Object.assign(tarea, dto);
     if (dto.estado) tarea.cerradoAt = dto.estado === 'COMPLETADA' ? (tarea.cerradoAt ?? new Date()) : null;
-    return this.tareas.save(tarea);
+    const guardada = await this.tareas.save(tarea);
+    if (dto.peso !== undefined) {
+      const hermanos = await this.tareas.find({ where: { actividadId: actividad.id }, order: { createdAt: 'ASC' } });
+      const pesos = pesosTrasEliminar(hermanos.length);
+      for (let i = 0; i < hermanos.length; i++) await this.tareas.update(hermanos[i]!.id, { peso: pesos[i]! });
+    }
+    await this.actividadesService.recalcularAvance(actividad.id);
+    return guardada;
   }
 
   async eliminar(proyectoId: string, tareaId: string, usuario: UsuarioAutenticado): Promise<void> {
@@ -51,6 +67,10 @@ export class TareasService {
     const { tarea, actividad } = await this.tarea(proyectoId, tareaId);
     this.verificarPermiso(usuario, actividad);
     await this.tareas.delete(tarea.id);
+    const hermanos = await this.tareas.find({ where: { actividadId: actividad.id }, order: { createdAt: 'ASC' } });
+    const pesos = pesosTrasEliminar(hermanos.length);
+    for (let i = 0; i < hermanos.length; i++) await this.tareas.update(hermanos[i]!.id, { peso: pesos[i]! });
+    await this.actividadesService.recalcularAvance(actividad.id);
   }
 
   private validarFechaLimite(fecha: string | null | undefined, actividad: Actividad): void {

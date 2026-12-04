@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { numerico } from '../utils/numerico';
 import { Actividad } from './actividad.entity';
 
 export const ESTADOS_TAREA = ['PENDIENTE', 'EN_CURSO', 'COMPLETADA'] as const;
@@ -19,6 +20,10 @@ export class Tarea {
 
   @Column({ type: 'varchar', length: 250 })
   nombre!: string;
+
+  /** Peso en el avance de la actividad (hermanos Σ = 100). */
+  @Column({ type: 'numeric', precision: 5, scale: 2, default: 0, transformer: numerico })
+  peso!: number;
 
   @Column({ name: 'responsable_id', type: 'uuid', nullable: true })
   responsableId!: string | null;

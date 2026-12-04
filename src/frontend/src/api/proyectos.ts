@@ -113,8 +113,13 @@ export interface ProyectoResumen {
   moneda: Moneda;
   fechaInicio: string;
   fechaFin: string;
-  /** % de avance físico (promedio de actividades), 0 a 100 (llega como texto de PostgreSQL). */
-  cumplimientoPct: string | number;
+  /**
+   * Cumplimiento formal (0–100): indicadores con avances aprobados.
+   * Es el que usan las cuotas de desembolso.
+   */
+  cumplimientoIndicadoresPct: string | number;
+  /** Avance de trabajo operativo (0–100): promedio de actividades. No habilita cuotas. */
+  avanceTrabajoPct: string | number;
   /** % de avance financiero (gastado / presupuesto × 100). */
   ejecucionPct: number;
   /** Técnicos con asignación vigente. */

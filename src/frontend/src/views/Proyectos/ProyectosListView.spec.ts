@@ -21,7 +21,8 @@ const proyecto = (cambios: Partial<ProyectoResumen> = {}): ProyectoResumen => ({
   moneda: 'BOB',
   fechaInicio: '2026-09-01',
   fechaFin: '2027-03-31',
-  cumplimientoPct: '35.50',
+  cumplimientoIndicadoresPct: '42.00',
+  avanceTrabajoPct: '35.50',
   ejecucionPct: 12.5,
   equipoActivo: 3,
   supervisores: 'Rodrigo Mamani',
@@ -58,8 +59,8 @@ describe('ProyectosListView (RF-04)', () => {
     expect(texto).toContain('Producción agroecológica');
     expect(texto).toContain('En ejecución');
     expect(texto).toContain('1.850.000,00');
-    expect(texto).toContain('36%');
-    expect(wrapper.get('[data-test="avance-fisico"]').text()).toContain('36%');
+    expect(wrapper.get('[data-test="cumplimiento-indicadores"]').text()).toContain('42%');
+    expect(wrapper.get('[data-test="avance-trabajo"]').text()).toContain('36%');
     expect(wrapper.get('[data-test="avance-financiero"]').text()).toContain('13%');
   });
 
@@ -91,7 +92,7 @@ describe('ProyectosListView (RF-04)', () => {
 
     await wrapper.get('[data-test="abrir-marco"]').trigger('click');
 
-    expect(push).toHaveBeenCalledWith({ name: 'marco-logico-proyecto', params: { id: 'p-1' } });
+    expect(push).toHaveBeenCalledWith({ name: 'proyecto-plan', params: { id: 'p-1' } });
     expect(push).not.toHaveBeenCalledWith({ name: 'detalle-proyecto', params: { id: 'p-1' } });
   });
 

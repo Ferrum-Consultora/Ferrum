@@ -44,6 +44,7 @@ const form = reactive({
   meta: null as number | null,
   unidadMeta: '',
   fuentes: '',
+  peso: null as number | null,
   sesionesTexto: '',
 });
 const gen = reactive({ primera: '', cadaDias: 7 as number | null, cantidad: 4 as number | null });
@@ -65,12 +66,13 @@ watch(visible, (abierto) => {
       meta: props.inicial.metaCuantitativa,
       unidadMeta: props.inicial.unidadMeta ?? '',
       fuentes: props.inicial.fuentesVerificacion ?? '',
+      peso: props.inicial.peso ?? null,
       sesionesTexto: '',
     });
   } else {
     Object.assign(form, {
       codigo: props.sugerencia, nombre: '', descripcion: '', tipo: 'CONTINUO', fechaInicio: props.periodo.inicio,
-      fechaFin: props.periodo.fin, responsableId: null, meta: null, unidadMeta: '', fuentes: '', sesionesTexto: '',
+      fechaFin: props.periodo.fin, responsableId: null, meta: null, unidadMeta: '', fuentes: '', peso: null, sesionesTexto: '',
     });
   }
   Object.assign(gen, { primera: '', cadaDias: 7, cantidad: 4 });
@@ -129,6 +131,7 @@ async function guardar() {
         ...(form.meta === null ? {} : { metaCuantitativa: form.meta }),
         unidadMeta: form.unidadMeta.trim() || undefined,
         fuentesVerificacion: form.fuentes.trim() || undefined,
+        ...(form.peso === null ? {} : { peso: form.peso }),
       });
     } else {
       await crearActividad(props.proyectoId, props.resultadoId, {
@@ -142,6 +145,7 @@ async function guardar() {
         ...(form.meta === null ? {} : { metaCuantitativa: form.meta }),
         ...(form.unidadMeta.trim() ? { unidadMeta: form.unidadMeta.trim() } : {}),
         ...(form.fuentes.trim() ? { fuentesVerificacion: form.fuentes.trim() } : {}),
+        ...(form.peso === null ? {} : { peso: form.peso }),
         ...(form.tipo === 'DISCRETO' && sesiones.value.length ? { sesiones: sesiones.value } : {}),
       });
     }
@@ -242,7 +246,7 @@ async function guardar() {
         />
         <p class="text-xs text-slate-500">
           {{ form.tipo === 'CONTINUO'
-            ? 'Corre de principio a fin, por ejemplo el mantenimiento de un camino. El técnico indica su avance.'
+            ? 'Corre de principio a fin. El % sale de tareas ponderadas o de un avance con evidencia aprobada.'
             : 'Ocurre en fechas puntuales, por ejemplo talleres un día a la semana. El técnico marca cada sesión realizada.' }}
         </p>
       </div>
@@ -434,6 +438,28 @@ async function guardar() {
             class="w-full min-w-0"
           />
         </div>
+      </div>
+
+      <div class="flex flex-col gap-1.5 sm:col-span-2">
+        <label
+          for="act-peso"
+          class="text-sm font-medium text-slate-700"
+        >Peso en el avance del resultado (opcional)</label>
+        <InputNumber
+          v-model="form.peso"
+          input-id="act-peso"
+          :min="0"
+          :max="100"
+          :max-fraction-digits="2"
+          suffix=" %"
+          placeholder="Vacío = partes iguales"
+          :disabled="guardando"
+          fluid
+          data-test="act-peso"
+        />
+        <p class="text-xs text-slate-500">
+          Las actividades del mismo resultado suman 100 %. Si lo dejas vacío, el sistema reparte en partes iguales al guardar (y al añadir más después).
+        </p>
       </div>
 
       <div class="flex flex-col gap-1.5 sm:col-span-2">

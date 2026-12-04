@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { isAxiosError } from 'axios';
 import Button from 'primevue/button';
-import Column from 'primevue/column';
-import DataTable from 'primevue/datatable';
 import Skeleton from 'primevue/skeleton';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
@@ -116,17 +114,29 @@ const numeroDe = (codigo: string) => codigo.replace(/^R\./i, '');
 const siguienteObjetivo = computed(() => `OE.${objetivos.value.length + 1}`);
 const siguienteResultado = computed(() => `R.${(arbol.value?.resultados.length ?? 0) + 1}`);
 
-/** Resultados agrupados por objetivo específico para mostrar la jerarquía del plan. */
+/** Jerarquía OE → Resultados (indicadores + actividades cuelgan del resultado). */
 const gruposPlan = computed(() => {
   const rs = arbol.value?.resultados ?? [];
-  if (!objetivos.value.length) return [{ oe: null as ObjetivoEspecifico | null, resultados: rs }];
+  const enriquecer = (oe: ObjetivoEspecifico | null, resultados: typeof rs) => {
+    const actos = resultados.flatMap((r) => r.actividades);
+    return {
+      oe,
+      resultados,
+      cumplimiento: resultados.length
+        ? resultados.reduce((s, r) => s + (Number(r.cumplimientoPct) || 0), 0) / resultados.length
+        : 0,
+      avanceTrabajo: actos.length
+        ? actos.reduce((s, a) => s + a.cumplimientoPct, 0) / actos.length
+        : 0,
+    };
+  };
+  if (!objetivos.value.length) return [enriquecer(null, rs)];
   const idsOe = new Set(objetivos.value.map((o) => o.id));
-  const grupos = objetivos.value.map((oe) => ({
-    oe: oe as ObjetivoEspecifico | null,
-    resultados: rs.filter((r) => r.objetivoEspecificoId === oe.id),
-  }));
+  const grupos = objetivos.value.map((oe) =>
+    enriquecer(oe, rs.filter((r) => r.objetivoEspecificoId === oe.id)),
+  );
   const sueltos = rs.filter((r) => !r.objetivoEspecificoId || !idsOe.has(r.objetivoEspecificoId));
-  if (sueltos.length) grupos.push({ oe: null, resultados: sueltos });
+  if (sueltos.length) grupos.push(enriquecer(null, sueltos));
   return grupos;
 });
 const siguienteIndicador = computed(() => {
@@ -336,9 +346,9 @@ watch(() => props.id, () => cargar(), { immediate: true });
           >
             <dt
               class="text-xs text-violet-800"
-              title="Según los avances aprobados de los indicadores"
+              title="Avances de indicadores aprobados con evidencia. Usado por cuotas de desembolso."
             >
-              Cumplimiento (indicadores)
+              Cumplimiento con evidencia
             </dt>
             <dd class="mt-1">
               <span class="text-xl font-semibold text-slate-800">{{ Math.round(arbol.proyecto.cumplimientoPct ?? 0) }}%</span>
@@ -346,24 +356,36 @@ watch(() => props.id, () => cargar(), { immediate: true });
                 class="mt-1"
                 :pct="arbol.proyecto.cumplimientoPct ?? 0"
                 :tono="(arbol.proyecto.cumplimientoPct ?? 0) >= 100 ? 'completado' : 'normal'"
-                etiqueta="Cumplimiento del proyecto"
+                etiqueta="Cumplimiento con evidencia del proyecto"
               />
             </dd>
           </div>
           <div class="col-span-2 rounded-lg bg-slate-50 p-3 sm:col-span-1 lg:col-span-1">
-            <dt class="text-xs text-slate-500">
-              {{ soloMias ? 'Mi avance' : 'Avance de actividades' }}
+            <dt
+              class="text-xs text-slate-500"
+              title="Promedio del % operativo de las actividades. No habilita cuotas."
+            >
+              {{ soloMias ? 'Mi avance de trabajo' : 'Avance de trabajo' }}
             </dt>
             <dd class="mt-1">
               <span class="text-xl font-semibold text-slate-800">{{ Math.round(totales.avance) }}%</span>
               <BarraAvance
                 class="mt-1"
                 :pct="totales.avance"
-                etiqueta="Avance de las actividades del proyecto"
+                etiqueta="Avance de trabajo del proyecto"
               />
             </dd>
           </div>
         </dl>
+
+        <p
+          class="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-inset ring-amber-200"
+          data-test="leyenda-pct"
+        >
+          <strong>Dos porcentajes distintos:</strong>
+          el <em>cumplimiento con evidencia</em> mueve indicadores y cuotas;
+          el <em>avance de trabajo</em> refleja el día a día de las actividades y no habilita desembolsos.
+        </p>
 
         <p
           v-if="soloMias"
@@ -381,94 +403,42 @@ watch(() => props.id, () => cargar(), { immediate: true });
       </section>
 
       <section
-        class="space-y-3 rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-900/5"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5"
         data-test="seccion-objetivos"
       >
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-base font-semibold text-slate-800">
-              Objetivos específicos
-            </h2>
-            <p class="text-sm text-slate-500">
-              Metas intermedias del proyecto (OE.1, OE.2…).
-            </p>
-          </div>
+        <div>
+          <h2 class="text-base font-semibold text-slate-800">
+            Plan jerárquico
+          </h2>
+          <p class="text-sm text-slate-500">
+            Objetivo específico → Resultado → Indicadores → Actividades
+          </p>
+        </div>
+        <div
+          v-if="puedeEditar"
+          class="flex flex-wrap gap-2"
+        >
           <Button
-            v-if="puedeEditar"
-            label="Nuevo Objetivo Específico"
+            label="Nuevo objetivo"
             icon="pi pi-plus"
             size="small"
+            severity="secondary"
+            outlined
             data-test="nuevo-objetivo"
             @click="abrirObjetivo()"
           />
+          <Button
+            label="Nuevo resultado"
+            icon="pi pi-plus"
+            size="small"
+            data-test="nuevo-resultado"
+            @click="abrirResultado()"
+          />
         </div>
-        <DataTable
-          :value="objetivos"
-          data-key="id"
-          striped-rows
-          responsive-layout="scroll"
-          data-test="tabla-objetivos"
-        >
-          <Column
-            field="codigo"
-            header="Código"
-            style="width: 8rem"
-          />
-          <Column
-            field="descripcion"
-            header="Descripción"
-          />
-          <Column
-            v-if="puedeEditar"
-            header="Acciones"
-            style="width: 8rem"
-          >
-            <template #body="{ data }">
-              <Button
-                icon="pi pi-pencil"
-                severity="secondary"
-                text
-                rounded
-                size="small"
-                :aria-label="`Editar ${data.codigo}`"
-                data-test="editar-objetivo"
-                @click="abrirObjetivo(data)"
-              />
-              <Button
-                icon="pi pi-trash"
-                severity="danger"
-                text
-                rounded
-                size="small"
-                :aria-label="`Eliminar ${data.codigo}`"
-                data-test="eliminar-objetivo"
-                @click="eliminarOe(data)"
-              />
-            </template>
-          </Column>
-          <template #empty>
-            <p class="py-4 text-center text-sm text-slate-500">
-              {{ puedeEditar ? 'Todavía no hay objetivos. Crea el primero.' : 'Aún no se registraron objetivos específicos.' }}
-            </p>
-          </template>
-        </DataTable>
       </section>
 
-      <div
-        v-if="puedeEditar"
-        class="flex justify-end"
-      >
-        <Button
-          label="Nuevo resultado"
-          icon="pi pi-plus"
-          size="small"
-          data-test="nuevo-resultado"
-          @click="abrirResultado()"
-        />
-      </div>
-
       <section
-        v-if="arbol.resultados.length === 0"
+        v-if="arbol.resultados.length === 0 && objetivos.length === 0"
         class="rounded-xl bg-white p-10 text-center shadow-sm ring-1 ring-slate-900/5"
         data-test="vacio"
       >
@@ -477,7 +447,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
           Este proyecto todavía no tiene marco lógico
         </h2>
         <p class="mt-1 text-sm text-slate-500">
-          {{ puedeEditar ? 'Empieza creando el primer resultado esperado.' : 'El Administrador aún no cargó los resultados.' }}
+          {{ puedeEditar ? 'Crea un objetivo específico y luego sus resultados.' : 'El Administrador aún no cargó el plan.' }}
         </p>
       </section>
 
@@ -485,47 +455,101 @@ watch(() => props.id, () => cargar(), { immediate: true });
         v-for="grupo in gruposPlan"
         :key="grupo.oe?.id ?? 'sin-oe'"
       >
-        <div
-          v-if="grupo.oe || gruposPlan.length > 1"
-          class="rounded-lg bg-slate-100/80 px-4 py-2"
+        <section
+          class="space-y-3"
           data-test="grupo-oe"
         >
-          <p
-            v-if="grupo.oe"
-            class="text-sm font-semibold text-slate-800"
+          <header
+            class="flex flex-wrap items-start justify-between gap-3 rounded-xl bg-violet-50 px-4 py-3 ring-1 ring-inset ring-violet-200"
           >
-            <span class="mr-2 rounded bg-violet-700 px-1.5 py-0.5 text-xs text-white">{{ grupo.oe.codigo }}</span>
-            {{ grupo.oe.descripcion }}
-          </p>
+            <div class="min-w-0 flex-1">
+              <p
+                v-if="grupo.oe"
+                class="text-sm font-semibold text-slate-800"
+              >
+                <span class="mr-2 rounded bg-violet-700 px-1.5 py-0.5 text-xs text-white">{{ grupo.oe.codigo }}</span>
+                {{ grupo.oe.descripcion }}
+              </p>
+              <p
+                v-else
+                class="text-sm font-medium text-amber-900"
+              >
+                Resultados sin objetivo vinculado
+                <span class="mt-0.5 block text-xs font-normal text-amber-800">Vincula cada resultado a un OE para completar la jerarquía.</span>
+              </p>
+              <div
+                v-if="grupo.oe || grupo.resultados.length"
+                class="mt-2 flex flex-wrap gap-4 text-xs text-slate-600"
+              >
+                <span title="Promedio del cumplimiento con evidencia de sus resultados">
+                  Cumplimiento OE: <strong class="tabular-nums text-slate-800">{{ Math.round(grupo.cumplimiento) }}%</strong>
+                </span>
+                <span title="Promedio del avance de trabajo de sus actividades">
+                  Trabajo OE: <strong class="tabular-nums text-slate-800">{{ Math.round(grupo.avanceTrabajo) }}%</strong>
+                </span>
+                <span>{{ grupo.resultados.length }} resultado{{ grupo.resultados.length === 1 ? '' : 's' }}</span>
+              </div>
+            </div>
+            <div
+              v-if="puedeEditar && grupo.oe"
+              class="flex gap-1"
+            >
+              <Button
+                icon="pi pi-pencil"
+                severity="secondary"
+                text
+                rounded
+                size="small"
+                :aria-label="`Editar ${grupo.oe.codigo}`"
+                data-test="editar-objetivo"
+                @click="abrirObjetivo(grupo.oe)"
+              />
+              <Button
+                icon="pi pi-trash"
+                severity="danger"
+                text
+                rounded
+                size="small"
+                :aria-label="`Eliminar ${grupo.oe.codigo}`"
+                data-test="eliminar-objetivo"
+                @click="eliminarOe(grupo.oe)"
+              />
+            </div>
+          </header>
+
           <p
-            v-else
-            class="text-sm font-medium text-slate-600"
+            v-if="grupo.oe && !grupo.resultados.length"
+            class="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-500"
+            data-test="oe-sin-resultados"
           >
-            Resultados sin objetivo vinculado
+            Este objetivo aún no tiene resultados. {{ puedeEditar ? 'Crea un resultado y vincúlalo a este OE.' : '' }}
           </p>
-        </div>
-        <ResultadoCard
-          v-for="r in grupo.resultados"
-          :key="r.id"
-          :resultado="r"
-          :proyecto-id="id"
-          :equipo="equipo"
-          :puede-editar="puedeEditar"
-          :usuario-id="auth.usuario?.id ?? null"
-          :es-administrador="esAdministrador"
-          :es-tecnico="auth.role === 'tecnico'"
-          :proyecto-cerrado="cerrado"
-          :inicio-proyecto="arbol.proyecto.fechaInicio"
-          @cambio="recargar"
-          @agregar-indicador="abrirIndicador(r)"
-          @agregar-actividad="abrirActividad(r)"
-          @editar-resultado="abrirResultado(r)"
-          @eliminar-resultado="eliminarRes(r)"
-          @editar-indicador="(i) => abrirIndicador(r, i)"
-          @eliminar-indicador="(i) => eliminarIov(r, i)"
-          @editar-actividad="(a) => abrirActividad(r, a)"
-          @eliminar-actividad="eliminarAct"
-        />
+
+          <div class="space-y-3 border-l-2 border-violet-200 pl-3 sm:pl-4">
+            <ResultadoCard
+              v-for="r in grupo.resultados"
+              :key="r.id"
+              :resultado="r"
+              :proyecto-id="id"
+              :equipo="equipo"
+              :puede-editar="puedeEditar"
+              :usuario-id="auth.usuario?.id ?? null"
+              :es-administrador="esAdministrador"
+              :es-tecnico="auth.role === 'tecnico'"
+              :proyecto-cerrado="cerrado"
+              :inicio-proyecto="arbol.proyecto.fechaInicio"
+              @cambio="recargar"
+              @agregar-indicador="abrirIndicador(r)"
+              @agregar-actividad="abrirActividad(r)"
+              @editar-resultado="abrirResultado(r)"
+              @eliminar-resultado="eliminarRes(r)"
+              @editar-indicador="(i) => abrirIndicador(r, i)"
+              @eliminar-indicador="(i) => eliminarIov(r, i)"
+              @editar-actividad="(a) => abrirActividad(r, a)"
+              @eliminar-actividad="eliminarAct"
+            />
+          </div>
+        </section>
       </template>
 
       <ObjetivoEspecificoDialog

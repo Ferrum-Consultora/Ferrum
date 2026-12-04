@@ -74,6 +74,8 @@ const hoy = (() => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 })();
 const esIndicador = computed(() => props.objetivo?.tipo === 'IOV');
+/** Actividad CONTINUA sin valor libre en UI antigua: ahora el valor es el % respaldado. */
+const esActividad = computed(() => props.objetivo?.tipo === 'ACTIVIDAD');
 
 const form = reactive({ valor: null as number | null, fechaCorte: hoy, descripcion: '' });
 const enviado = ref(false);
@@ -102,6 +104,7 @@ const ESTADOS: Record<EstadoAvance, { label: string; clases: string; icono: stri
 const errores = computed(() => {
   const e: Partial<Record<'valor' | 'fecha', string>> = {};
   if (esIndicador.value && form.valor === null) e.valor = 'Indica cuánto se alcanzó en este periodo.';
+  if (esActividad.value && form.valor === null) e.valor = 'Indica el % de avance de trabajo que respalda la evidencia.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.fechaCorte)) e.fecha = 'Indica hasta qué día se mide el avance.';
   else if (form.fechaCorte > hoy) e.fecha = 'La fecha de corte no puede ser posterior a hoy.';
   else if (form.fechaCorte < props.inicioProyecto) e.fecha = `No puede ser anterior al inicio del proyecto (${formatoFecha(props.inicioProyecto)}).`;
@@ -174,7 +177,9 @@ async function registrar() {
       toast.add({ severity: 'success', summary: 'Avance actualizado', life: 4000 });
     } else {
       const nuevo = await crearAvance(props.proyectoId, {
-        ...(esIndicador.value ? { iovId: props.objetivo.id, valorReportado: form.valor! } : { actividadId: props.objetivo.id }),
+        ...(esIndicador.value
+          ? { iovId: props.objetivo.id, valorReportado: form.valor! }
+          : { actividadId: props.objetivo.id, valorReportado: form.valor! }),
         fechaCorte: form.fechaCorte,
         ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
       });
@@ -320,9 +325,17 @@ const valorTexto = (a: Avance) =>
   >
     <p
       v-if="objetivo"
-      class="-mt-1 mb-4 line-clamp-2 text-sm text-slate-500"
+      class="-mt-1 mb-2 line-clamp-2 text-sm text-slate-500"
     >
       {{ objetivo.nombre }}
+    </p>
+    <p
+      v-if="objetivo?.tipo === 'ACTIVIDAD'"
+      class="mb-4 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600"
+      data-test="nota-evidencia-actividad"
+    >
+      El % de trabajo de la actividad solo cambia con evidencia <strong>aprobada</strong> (o al completar tareas ponderadas).
+      El cumplimiento formal de cuotas sigue saliendo solo de los indicadores.
     </p>
 
     <!-- Wizard: Datos → Evidencia → Enviar -->
@@ -382,20 +395,21 @@ const valorTexto = (a: Avance) =>
       </Message>
       <div class="grid gap-3 sm:grid-cols-2">
         <div
-          v-if="esIndicador"
+          v-if="esIndicador || esActividad"
           class="flex flex-col gap-1.5"
         >
           <label
             for="av-valor"
             class="text-sm font-medium text-slate-700"
-          >Valor alcanzado</label>
+          >{{ esActividad ? '% de avance de trabajo' : 'Valor alcanzado' }}</label>
           <InputNumber
             v-model="form.valor"
             input-id="av-valor"
             :min="0"
+            :max="esActividad ? 100 : undefined"
             :max-fraction-digits="2"
-            :suffix="objetivo?.unidad ? ` ${objetivo.unidad}` : undefined"
-            placeholder="Ej.: 40"
+            :suffix="esActividad ? ' %' : (objetivo?.unidad ? ` ${objetivo.unidad}` : undefined)"
+            :placeholder="esActividad ? 'Ej.: 40' : 'Ej.: 40'"
             :invalid="enviado && !!errores.valor"
             :disabled="guardando"
             fluid

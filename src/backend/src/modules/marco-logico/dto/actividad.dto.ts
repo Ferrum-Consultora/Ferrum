@@ -59,6 +59,14 @@ export class CrearActividadDto {
   @IsString()
   fuentesVerificacion?: string;
 
+  /** Peso en el avance de trabajo del resultado. Si se omite, el sistema reparte en partes iguales (Σ=100). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  peso?: number;
+
   /** Solo para actividades DISCRETAS: las fechas puntuales en que ocurre (YYYY-MM-DD). */
   @IsOptional()
   @IsArray()

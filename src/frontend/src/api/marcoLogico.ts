@@ -9,6 +9,8 @@ export interface Tarea {
   id: string;
   actividadId: string;
   nombre: string;
+  /** Peso en el avance de la actividad (hermanos Σ=100). */
+  peso: number;
   responsableId: string | null;
   estado: EstadoTarea;
   fechaLimite: string | null;
@@ -41,6 +43,8 @@ export interface Actividad {
   metaCuantitativa: number | null;
   unidadMeta: string | null;
   fuentesVerificacion: string | null;
+  /** Peso en el avance de trabajo del resultado (hermanos Σ=100). */
+  peso: number;
   cumplimientoPct: number;
   /** Cuándo empezó de verdad (al ponerla en curso o con la primera sesión realizada). */
   fechaRealInicio?: string | null;
@@ -68,7 +72,7 @@ export interface Indicador {
 export interface Resultado {
   id: string;
   proyectoId: string;
-  objetivoEspecificoId: string | null;
+  objetivoEspecificoId: string;
   codigo: string;
   descripcion: string;
   peso: number;
@@ -87,7 +91,7 @@ export interface ArbolMarcoLogico {
     estado: string;
     fechaInicio: string;
     fechaFin: string;
-    /** SGP-95: % de cumplimiento según los avances aprobados de sus indicadores. */
+    /** Cumplimiento formal (indicadores con evidencias aprobadas). No es el avance de trabajo. */
     cumplimientoPct: number;
   };
   resultados: Resultado[];
@@ -96,7 +100,8 @@ export interface ArbolMarcoLogico {
 export interface NuevoResultado {
   codigo: string;
   descripcion: string;
-  objetivoEspecificoId?: string | null;
+  peso?: number;
+  objetivoEspecificoId: string;
 }
 
 export interface NuevoIndicador {
@@ -121,6 +126,8 @@ export interface NuevaActividad {
   metaCuantitativa?: number;
   unidadMeta?: string;
   fuentesVerificacion?: string;
+  /** Peso en el avance del resultado. Si se omite, el sistema reparte Σ=100. */
+  peso?: number;
   /** Solo actividades DISCRETAS: fechas YYYY-MM-DD. */
   sesiones?: string[];
 }
@@ -194,16 +201,14 @@ export async function eliminarActividad(proyectoId: string, actividadId: string)
   await http.delete(`${base(proyectoId)}/actividades/${actividadId}`);
 }
 
-/** Actividad continua: el técnico responsable indica estado y avance (0–100). */
+/** Actividad continua: cambia estado. El % no se envía a mano (sale de tareas o evidencia). */
 export async function cambiarEstadoActividad(
   proyectoId: string,
   actividadId: string,
   estado: 'PENDIENTE' | 'EN_CURSO' | 'COMPLETADA',
-  cumplimientoPct?: number,
 ): Promise<Actividad> {
   const { data } = await http.patch<Actividad>(`${base(proyectoId)}/actividades/${actividadId}/estado`, {
     estado,
-    ...(cumplimientoPct === undefined ? {} : { cumplimientoPct }),
   });
   return data;
 }
@@ -224,7 +229,7 @@ export async function marcarSesion(
 export async function crearTarea(
   proyectoId: string,
   actividadId: string,
-  dto: { nombre: string; fechaLimite?: string; responsableId?: string },
+  dto: { nombre: string; fechaLimite?: string; responsableId?: string; peso?: number },
 ): Promise<Tarea> {
   const { data } = await http.post<Tarea>(`${base(proyectoId)}/actividades/${actividadId}/tareas`, dto);
   return data;
@@ -239,6 +244,8 @@ export interface DatosTarea {
   nombre: string;
   responsableId?: string | null;
   fechaLimite?: string | null;
+  /** Peso en el avance de la actividad. Si se omite al crear, partes iguales Σ=100. */
+  peso?: number | null;
 }
 
 export async function editarTarea(proyectoId: string, tareaId: string, dto: Partial<DatosTarea> & { estado?: EstadoTarea }): Promise<Tarea> {

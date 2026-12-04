@@ -16,7 +16,7 @@ import TarjetaIndicador from './TarjetaIndicador.vue';
 
 /**
  * SGP-71: panel del Administrador — métricas de la cartera, proyectos activos
- * con avance físico/financiero, y lo que está retrasado.
+ * con cumplimiento (evidencia), avance de trabajo y ejecución financiera.
  */
 const resumen = ref<ResumenCartera | null>(null);
 const retrasadas = ref<ActividadRetrasada[]>([]);
@@ -38,7 +38,8 @@ onMounted(async () => {
   }
 });
 
-const avanceFisico = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
+const cumplimiento = (p: ProyectoResumen) => Number(p.cumplimientoIndicadoresPct) || 0;
+const avanceTrabajo = (p: ProyectoResumen) => Number(p.avanceTrabajoPct) || 0;
 const avanceFinanciero = (p: ProyectoResumen) => Number(p.ejecucionPct) || 0;
 const act = computed(() => resumen.value?.actividades);
 </script>
@@ -166,24 +167,40 @@ const act = computed(() => resumen.value?.actividades);
               {{ ESTADOS_PROYECTO[p.estado].label }} · {{ formatoMonto(p.presupuestoTotal, p.moneda) }}
             </p>
           </RouterLink>
-          <div class="w-44 shrink-0">
-            <p class="mb-1 flex justify-between text-xs text-slate-500">
-              <span>Físico</span>
-              <span class="tabular-nums text-slate-700">{{ Math.round(avanceFisico(p)) }}%</span>
+          <div class="w-36 shrink-0">
+            <p
+              class="mb-1 flex justify-between text-xs text-slate-500"
+              title="Indicadores con evidencias aprobadas"
+            >
+              <span>Cumplimiento</span>
+              <span class="tabular-nums text-slate-700">{{ Math.round(cumplimiento(p)) }}%</span>
             </p>
             <BarraAvance
-              :pct="avanceFisico(p)"
-              :etiqueta="`Avance físico de ${p.codigo}`"
+              :pct="cumplimiento(p)"
+              :etiqueta="`Cumplimiento con evidencia de ${p.codigo}`"
             />
           </div>
-          <div class="w-44 shrink-0">
+          <div class="w-36 shrink-0">
+            <p
+              class="mb-1 flex justify-between text-xs text-slate-500"
+              title="Promedio del avance operativo de actividades"
+            >
+              <span>Trabajo</span>
+              <span class="tabular-nums text-slate-700">{{ Math.round(avanceTrabajo(p)) }}%</span>
+            </p>
+            <BarraAvance
+              :pct="avanceTrabajo(p)"
+              :etiqueta="`Avance de trabajo de ${p.codigo}`"
+            />
+          </div>
+          <div class="w-36 shrink-0">
             <p class="mb-1 flex justify-between text-xs text-slate-500">
               <span>Financiero</span>
               <span class="tabular-nums text-slate-700">{{ Math.round(avanceFinanciero(p)) }}%</span>
             </p>
             <BarraAvance
               :pct="avanceFinanciero(p)"
-              :etiqueta="`Avance financiero de ${p.codigo}`"
+              :etiqueta="`Ejecución financiera de ${p.codigo}`"
             />
           </div>
         </li>

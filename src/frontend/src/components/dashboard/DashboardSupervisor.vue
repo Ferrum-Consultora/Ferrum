@@ -25,7 +25,8 @@ onMounted(async () => {
   }
 });
 
-const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
+const cumplimiento = (p: ProyectoResumen) => Number(p.cumplimientoIndicadoresPct) || 0;
+const avanceTrabajo = (p: ProyectoResumen) => Number(p.avanceTrabajoPct) || 0;
 </script>
 
 <template>
@@ -141,17 +142,31 @@ const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
               :to="{ name: 'detalle-proyecto', params: { id: p.id } }"
               class="group block"
             >
-              <p class="flex items-baseline justify-between gap-3 text-sm">
-                <span class="min-w-0 truncate text-slate-800 group-hover:underline">
-                  <span class="mr-1.5 text-xs font-medium text-slate-400">{{ p.codigo }}</span>{{ p.nombre }}
-                </span>
-                <span class="shrink-0 tabular-nums text-slate-600">{{ Math.round(avance(p)) }}%</span>
+              <p class="text-sm text-slate-800 group-hover:underline">
+                <span class="mr-1.5 text-xs font-medium text-slate-400">{{ p.codigo }}</span>{{ p.nombre }}
               </p>
-              <BarraAvance
-                class="mt-1.5"
-                :pct="avance(p)"
-                :etiqueta="`Avance de ${p.codigo}`"
-              />
+              <div class="mt-2 grid grid-cols-2 gap-3">
+                <div>
+                  <p class="mb-1 flex justify-between text-[11px] text-slate-500">
+                    <span>Cumplimiento</span>
+                    <span class="tabular-nums">{{ Math.round(cumplimiento(p)) }}%</span>
+                  </p>
+                  <BarraAvance
+                    :pct="cumplimiento(p)"
+                    :etiqueta="`Cumplimiento con evidencia de ${p.codigo}`"
+                  />
+                </div>
+                <div>
+                  <p class="mb-1 flex justify-between text-[11px] text-slate-500">
+                    <span>Trabajo</span>
+                    <span class="tabular-nums">{{ Math.round(avanceTrabajo(p)) }}%</span>
+                  </p>
+                  <BarraAvance
+                    :pct="avanceTrabajo(p)"
+                    :etiqueta="`Avance de trabajo de ${p.codigo}`"
+                  />
+                </div>
+              </div>
               <p class="mt-1 text-xs text-slate-400">
                 {{ ESTADOS_PROYECTO[p.estado].label }} · {{ p.equipoActivo }} {{ p.equipoActivo === 1 ? 'técnico' : 'técnicos' }}
               </p>

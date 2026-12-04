@@ -17,8 +17,10 @@ import { Actividad } from '../entities/actividad.entity';
 import { ActividadSesion } from '../entities/actividad-sesion.entity';
 import { Iov } from '../entities/iov.entity';
 import { Resultado } from '../entities/resultado.entity';
+import { Tarea } from '../entities/tarea.entity';
 import { codigoPg, esViolacionFk } from '../utils/errores-pg';
 import { esFechaValida, estadoSinRetraso, hoyIso } from '../utils/estado-efectivo';
+import { pesosAlAgregar, pesosTrasEliminar, redondearPeso } from '../utils/pesos';
 
 const MSG_DUPLICADA = 'Ya existe una actividad con ese código en el resultado.';
 
@@ -35,6 +37,7 @@ export class ActividadesService {
     @InjectRepository(Iov) private readonly indicadores: Repository<Iov>,
     @InjectRepository(Actividad) private readonly actividades: Repository<Actividad>,
     @InjectRepository(ActividadSesion) private readonly sesiones: Repository<ActividadSesion>,
+    @InjectRepository(Tarea) private readonly tareas: Repository<Tarea>,
     @InjectRepository(ProyectoEquipo) private readonly equipo: Repository<ProyectoEquipo>,
   ) {}
 
@@ -53,10 +56,16 @@ export class ActividadesService {
     }
     this.validarSesiones(sesiones, dto.fechaInicio, dto.fechaFin);
 
-    const datos: Partial<CrearActividadDto> = { ...dto };
-    delete datos.sesiones;
+    const hermanos = await this.actividades.find({ where: { resultadoId }, select: { id: true, peso: true } });
+    const reparto = pesosAlAgregar(hermanos.length, dto.peso);
+    const { sesiones: _s, peso: _p, ...resto } = dto;
     try {
-      const actividad = await this.actividades.save(Object.assign(new Actividad(), datos, { resultadoId }));
+      for (let i = 0; i < hermanos.length; i++) {
+        await this.actividades.update(hermanos[i]!.id, { peso: reparto.existentes[i]! });
+      }
+      const actividad = await this.actividades.save(
+        Object.assign(new Actividad(), resto, { resultadoId, peso: reparto.nuevo }),
+      );
       if (sesiones.length) {
         await this.sesiones.insert(sesiones.map((fecha) => ({ actividadId: actividad.id, fecha })));
       }
@@ -92,8 +101,10 @@ export class ActividadesService {
   async eliminar(proyectoId: string, actividadId: string): Promise<void> {
     await this.proyectoEditable(proyectoId);
     const a = await this.actividad(proyectoId, actividadId);
+    const resultadoId = a.resultadoId;
     try {
       await this.actividades.delete(a.id);
+      await this.igualarPesos(resultadoId);
     } catch (e) {
       if (esViolacionFk(e)) {
         throw new ConflictException('No se puede eliminar la actividad: tiene tareas o avances asociados.');
@@ -142,7 +153,11 @@ export class ActividadesService {
     return this.recalcular(a);
   }
 
-  /** El técnico responsable (o el Administrador) actualiza el estado y el avance de una actividad continua. */
+  /**
+   * Actualiza estado de una actividad CONTINUA.
+   * El % manual sin respaldo está prohibido: se calcula por tareas ponderadas,
+   * o vía avance con evidencia aprobada (ver AvancesService).
+   */
   async cambiarEstado(
     proyectoId: string,
     actividadId: string,
@@ -155,16 +170,21 @@ export class ActividadesService {
     if (a.tipoCronograma === 'DISCRETO') {
       throw new UnprocessableEntityException('El avance de una actividad discreta se marca sesión por sesión.');
     }
+    if (dto.cumplimientoPct !== undefined) {
+      throw new UnprocessableEntityException(
+        'No se puede indicar el % a mano. Completa tareas ponderadas o envía un avance con evidencia para revisión.',
+      );
+    }
 
-    let pct = dto.cumplimientoPct ?? a.cumplimientoPct;
+    const nTareas = await this.tareas.count({ where: { actividadId: a.id } });
     let estado = dto.estado;
-    if (estado === 'COMPLETADA') pct = 100;
-    else if (pct >= 100) estado = 'COMPLETADA';
-    else if (estado === 'PENDIENTE') pct = 0;
+    if (nTareas > 0 && estado === 'COMPLETADA') {
+      throw new UnprocessableEntityException('Con tareas, completa cada una para llegar al 100 % de la actividad.');
+    }
 
     a.estado = estado;
-    a.cumplimientoPct = pct;
-    // CP-13: fechas reales. Empieza al ponerla en curso; se cierra al completarla; si se reabre, pierde el cierre.
+    if (estado === 'COMPLETADA') a.cumplimientoPct = 100;
+    else if (estado === 'PENDIENTE') a.cumplimientoPct = 0;
     const hoy = hoyIso();
     if (estado === 'PENDIENTE') {
       a.fechaRealInicio = null;
@@ -172,6 +192,61 @@ export class ActividadesService {
     } else {
       a.fechaRealInicio = a.fechaRealInicio ?? hoy;
       a.fechaRealFin = estado === 'COMPLETADA' ? (a.fechaRealFin ?? hoy) : null;
+    }
+    return this.actividades.save(a);
+  }
+
+  /** Recalcula el % de la actividad desde tareas ponderadas (CONTINUO) o sesiones (DISCRETO). */
+  async recalcularAvance(actividadId: string): Promise<Actividad> {
+    const a = await this.actividades.findOne({ where: { id: actividadId } });
+    if (!a) throw new NotFoundException('La actividad no existe.');
+    if (a.tipoCronograma === 'DISCRETO') return this.recalcular(a);
+    return this.recalcularDesdeTareas(a);
+  }
+
+  /** Aplica un % aprobado por evidencia (solo CONTINUO sin tareas, o como tope documentado). */
+  async aplicarAvanceAprobado(actividadId: string, pct: number): Promise<Actividad> {
+    const a = await this.actividades.findOne({ where: { id: actividadId } });
+    if (!a) throw new NotFoundException('La actividad no existe.');
+    if (a.tipoCronograma === 'DISCRETO') {
+      throw new UnprocessableEntityException('Una actividad discreta no recibe % por evidencia; marca sesiones.');
+    }
+    const nTareas = await this.tareas.count({ where: { actividadId } });
+    if (nTareas > 0) {
+      throw new UnprocessableEntityException('Esta actividad tiene tareas: el % sale de completarlas.');
+    }
+    const valor = redondearPeso(Math.min(100, Math.max(0, pct)));
+    a.cumplimientoPct = valor;
+    a.estado = valor >= 100 ? 'COMPLETADA' : valor > 0 ? 'EN_CURSO' : 'PENDIENTE';
+    const hoy = hoyIso();
+    a.fechaRealInicio = a.fechaRealInicio ?? (valor > 0 ? hoy : null);
+    a.fechaRealFin = valor >= 100 ? hoy : null;
+    return this.actividades.save(a);
+  }
+
+  async igualarPesos(resultadoId: string): Promise<void> {
+    const hermanos = await this.actividades.find({ where: { resultadoId }, order: { codigo: 'ASC' } });
+    const pesos = pesosTrasEliminar(hermanos.length);
+    for (let i = 0; i < hermanos.length; i++) {
+      await this.actividades.update(hermanos[i]!.id, { peso: pesos[i]! });
+    }
+  }
+
+  private async recalcularDesdeTareas(a: Actividad): Promise<Actividad> {
+    const todas = await this.tareas.find({ where: { actividadId: a.id } });
+    if (!todas.length) return a;
+    const pesoTotal = todas.reduce((s, t) => s + Number(t.peso), 0);
+    const hecho = todas.filter((t) => t.estado === 'COMPLETADA').reduce((s, t) => s + Number(t.peso), 0);
+    const pct = pesoTotal > 0 ? redondearPeso((hecho / pesoTotal) * 100) : 0;
+    a.cumplimientoPct = pct;
+    a.estado = pct >= 100 ? 'COMPLETADA' : pct > 0 ? 'EN_CURSO' : 'PENDIENTE';
+    const hoy = hoyIso();
+    if (pct <= 0) {
+      a.fechaRealInicio = null;
+      a.fechaRealFin = null;
+    } else {
+      a.fechaRealInicio = a.fechaRealInicio ?? hoy;
+      a.fechaRealFin = pct >= 100 ? (a.fechaRealFin ?? hoy) : null;
     }
     return this.actividades.save(a);
   }
@@ -184,7 +259,6 @@ export class ActividadesService {
     const completa = todas.length > 0 && hechas === todas.length;
     a.cumplimientoPct = todas.length ? Math.round((hechas / todas.length) * 10000) / 100 : 0;
     a.estado = completa ? 'COMPLETADA' : hechas > 0 ? 'EN_CURSO' : 'PENDIENTE';
-    // CP-13: empieza con la primera sesión realizada y se cierra con la última
     a.fechaRealInicio = realizadas[0] ?? null;
     a.fechaRealFin = completa ? realizadas[hechas - 1] : null;
     return this.actividades.save(a);

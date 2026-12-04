@@ -12,8 +12,16 @@ export interface ProyectoResumen {
   moneda: Moneda;
   fechaInicio: string;
   fechaFin: string;
-  /** % de cumplimiento del proyecto (0 a 100). */
-  cumplimientoPct: string;
+  /**
+   * Cumplimiento formal del proyecto (0–100): rollup de indicadores con avances aprobados
+   * (`proyectos.cumplimiento_pct`). Es el que usan las cuotas de desembolso.
+   */
+  cumplimientoIndicadoresPct: string;
+  /**
+   * Avance operativo de trabajo (0–100): promedio de `actividades.cumplimiento_pct`.
+   * No habilita cuotas ni sustituye el cumplimiento formal.
+   */
+  avanceTrabajoPct: string;
   /** % de ejecución financiera (gastado / presupuesto). */
   ejecucionPct: number;
   /** Técnicos con asignación vigente. */

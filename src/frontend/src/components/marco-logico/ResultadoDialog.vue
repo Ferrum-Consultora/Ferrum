@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
+import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
@@ -20,7 +21,13 @@ const props = defineProps<{
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ guardado: [] }>();
 
-const form = reactive({ codigo: '', descripcion: '', objetivoEspecificoId: null as string | null });
+const form = reactive({
+  codigo: '',
+  descripcion: '',
+  objetivoEspecificoId: null as string | null,
+  peso: null as number | null,
+});
+const requiereOe = computed(() => (props.objetivos?.length ?? 0) > 0);
 const enviado = ref(false);
 const guardando = ref(false);
 const errorServidor = ref<string | null>(null);
@@ -31,6 +38,7 @@ watch(visible, (abierto) => {
   form.codigo = props.inicial?.codigo ?? props.sugerencia;
   form.descripcion = props.inicial?.descripcion ?? '';
   form.objetivoEspecificoId = props.inicial?.objetivoEspecificoId ?? null;
+  form.peso = props.inicial?.peso ?? null;
   enviado.value = false;
   errorServidor.value = null;
 });
@@ -38,20 +46,27 @@ watch(visible, (abierto) => {
 const errores = computed(() => ({
   codigo: form.codigo.trim() ? undefined : 'Ingresa el código, por ejemplo R.1.',
   descripcion: form.descripcion.trim() ? undefined : 'Describe qué se espera lograr.',
+  objetivo:
+    !requiereOe.value || form.objetivoEspecificoId
+      ? undefined
+      : 'Vincula el resultado a un objetivo específico.',
 }));
 
 async function guardar() {
   enviado.value = true;
   errorServidor.value = null;
-  if (errores.value.codigo || errores.value.descripcion) return;
+  if (errores.value.codigo || errores.value.descripcion || errores.value.objetivo) return;
+  if (!form.objetivoEspecificoId) {
+    errorServidor.value = 'Primero crea un objetivo específico y luego el resultado.';
+    return;
+  }
   guardando.value = true;
   try {
     const dto = {
       codigo: form.codigo.trim(),
       descripcion: form.descripcion.trim(),
-      ...(props.inicial || form.objetivoEspecificoId
-        ? { objetivoEspecificoId: form.objetivoEspecificoId }
-        : {}),
+      objetivoEspecificoId: form.objetivoEspecificoId,
+      ...(form.peso === null ? {} : { peso: form.peso }),
     };
     if (props.inicial) await editarResultado(props.proyectoId, props.inicial.id, dto);
     else await crearResultado(props.proyectoId, dto);
@@ -116,20 +131,56 @@ async function guardar() {
         <label
           for="res-oe"
           class="text-sm font-medium text-slate-700"
-        >Objetivo específico</label>
+        >Objetivo específico *</label>
         <Select
           v-model="form.objetivoEspecificoId"
           input-id="res-oe"
           :options="objetivos"
           :option-label="(o: ObjetivoEspecifico) => `${o.codigo} · ${o.descripcion}`"
           option-value="id"
-          placeholder="Sin vincular (opcional)"
-          show-clear
+          placeholder="Elige el OE"
           :disabled="guardando"
+          :invalid="enviado && !!errores.objetivo"
           data-test="res-objetivo"
         />
+        <Message
+          v-if="enviado && errores.objetivo"
+          severity="error"
+          size="small"
+          variant="simple"
+        >
+          {{ errores.objetivo }}
+        </Message>
         <p class="text-xs text-slate-500">
-          Vincula el resultado al objetivo para ver el plan en jerarquía.
+          Obligatorio: el plan es OE → Resultado → Indicadores / Actividades.
+        </p>
+      </div>
+      <Message
+        v-else
+        severity="warn"
+        size="small"
+      >
+        Crea al menos un objetivo específico antes de añadir resultados.
+      </Message>
+      <div class="flex flex-col gap-1.5">
+        <label
+          for="res-peso"
+          class="text-sm font-medium text-slate-700"
+        >Peso bajo el OE (opcional)</label>
+        <InputNumber
+          v-model="form.peso"
+          input-id="res-peso"
+          :min="0"
+          :max="100"
+          :max-fraction-digits="2"
+          suffix=" %"
+          placeholder="Vacío = partes iguales"
+          :disabled="guardando"
+          fluid
+          data-test="res-peso"
+        />
+        <p class="text-xs text-slate-500">
+          Los resultados del mismo OE suman 100 %. Si lo dejas vacío, el sistema reparte en partes iguales (y reequilibra al añadir más).
         </p>
       </div>
       <div class="flex flex-col gap-1.5">

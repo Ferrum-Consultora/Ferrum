@@ -13,12 +13,13 @@ export class Resultado {
   @Column({ name: 'proyecto_id', type: 'uuid' })
   proyectoId!: string;
 
-  @Column({ name: 'objetivo_especifico_id', type: 'uuid', nullable: true })
-  objetivoEspecificoId!: string | null;
+  /** Obligatorio: el resultado siempre cuelga de un OE. */
+  @Column({ name: 'objetivo_especifico_id', type: 'uuid' })
+  objetivoEspecificoId!: string;
 
-  @ManyToOne(() => ObjetivoEspecifico, { nullable: true, onDelete: 'RESTRICT' })
+  @ManyToOne(() => ObjetivoEspecifico, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'objetivo_especifico_id' })
-  objetivoEspecifico!: ObjetivoEspecifico | null;
+  objetivoEspecifico!: ObjetivoEspecifico;
 
   @Column({ type: 'varchar', length: 20 })
   codigo!: string;

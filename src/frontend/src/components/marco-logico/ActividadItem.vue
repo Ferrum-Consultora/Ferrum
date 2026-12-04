@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
-import InputNumber from 'primevue/inputnumber';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
@@ -22,7 +21,7 @@ import type { TecnicoProyecto } from '@/api/equipo';
 
 /**
  * Una actividad con su cronograma. El técnico responsable solo anota lo cumplido:
- * - CONTINUA: indica su estado y su avance.
+ * - CONTINUA: avance por tareas ponderadas o evidencia aprobada (no % libre).
  * - DISCRETA: marca cada sesión como realizada; el avance se calcula solo.
  */
 const props = defineProps<{
@@ -44,7 +43,6 @@ const emit = defineEmits<{ cambio: []; avances: []; historial: []; editar: []; e
 const toast = useToast();
 const confirm = useConfirm();
 const trabajando = ref(false);
-const avance = ref<number | null>(null);
 const dialogoTarea = ref(false);
 const tareaSeleccionada = ref<Tarea | null>(null);
 const nombres = computed(() => new Map(props.equipo.map((t) => [t.id, t.nombre])));
@@ -104,13 +102,8 @@ async function ejecutar(accion: () => Promise<unknown>, titulo: string) {
 const alternarSesion = (id: string, realizada: boolean) =>
   ejecutar(() => marcarSesion(props.proyectoId, props.actividad.id, id, !realizada), 'No se pudo marcar la sesión');
 
-const cambiarEstado = (e: 'PENDIENTE' | 'EN_CURSO' | 'COMPLETADA', pct?: number) =>
-  ejecutar(() => cambiarEstadoActividad(props.proyectoId, props.actividad.id, e, pct), 'No se pudo actualizar la actividad');
-
-const guardarAvance = () => {
-  if (avance.value === null) return;
-  return cambiarEstado(avance.value >= 100 ? 'COMPLETADA' : 'EN_CURSO', avance.value);
-};
+const cambiarEstado = (e: 'PENDIENTE' | 'EN_CURSO' | 'COMPLETADA') =>
+  ejecutar(() => cambiarEstadoActividad(props.proyectoId, props.actividad.id, e), 'No se pudo actualizar la actividad');
 
 const alternarTarea = (t: Tarea) =>
   ejecutar(
@@ -140,11 +133,14 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button
-          :label="puedeRegistrarAvance ? 'Reportar con evidencia' : 'Ver reportes'"
-          :icon="puedeRegistrarAvance ? 'pi pi-upload' : 'pi pi-folder-open'"
+          :label="puedeRegistrarAvance ? 'Adjuntar evidencia' : 'Ver evidencias'"
+          :icon="puedeRegistrarAvance ? 'pi pi-paperclip' : 'pi pi-folder-open'"
           size="small"
-          :severity="puedeRegistrarAvance ? undefined : 'secondary'"
-          :outlined="!puedeRegistrarAvance"
+          severity="secondary"
+          outlined
+          :title="puedeRegistrarAvance
+            ? 'Reporta % con evidencia (si no hay tareas) o adjunta respaldo'
+            : 'Ver evidencias de la actividad'"
           data-test="ver-avances"
           @click="emit('avances')"
         />
@@ -312,26 +308,19 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
         data-test="iniciar"
         @click="cambiarEstado('EN_CURSO')"
       />
-      <InputNumber
-        v-model="avance"
-        :min="0"
-        :max="100"
-        suffix=" %"
-        placeholder="Avance"
-        size="small"
-        input-class="w-24"
-        :disabled="trabajando"
-        :aria-label="`Avance de ${actividad.codigo}`"
-        data-test="avance-input"
-      />
+      <p
+        class="mr-auto text-xs text-slate-500"
+        data-test="ayuda-avance"
+      >
+        <template v-if="actividad.tareas.length">
+          El % sale de completar tareas (peso {{ Math.round(actividad.peso) }} % del resultado).
+        </template>
+        <template v-else>
+          Sin tareas: reporta con evidencia el % (no se indica a mano). Peso {{ Math.round(actividad.peso) }} % del resultado.
+        </template>
+      </p>
       <Button
-        label="Actualizar % de trabajo"
-        size="small"
-        :disabled="trabajando || avance === null"
-        data-test="guardar-avance"
-        @click="guardarAvance"
-      />
-      <Button
+        v-if="!actividad.tareas.length"
         label="Completar"
         icon="pi pi-check"
         size="small"

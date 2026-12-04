@@ -126,13 +126,13 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
         <div class="w-48 shrink-0 space-y-2">
           <div data-test="cumplimiento-resultado">
             <p class="mb-1 flex justify-between text-xs text-slate-500">
-              <span title="Según indicadores con avances aprobados">Cumplimiento (indicadores)</span>
+              <span title="Avances de indicadores aprobados con evidencia. Usado por cuotas.">Cumplimiento con evidencia</span>
               <span class="font-semibold tabular-nums text-slate-800">{{ Math.round(cumplimiento) }}%</span>
             </p>
             <BarraAvance
               :pct="cumplimiento"
               :tono="tono(cumplimiento)"
-              :etiqueta="`Cumplimiento de indicadores de ${resultado.codigo}`"
+              :etiqueta="`Cumplimiento con evidencia de ${resultado.codigo}`"
             />
           </div>
           <div>
@@ -159,9 +159,14 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
     <!-- Indicadores -->
     <div class="mt-5">
       <div class="mb-2 flex items-center justify-between">
-        <h3 class="text-sm font-semibold text-slate-700">
-          Indicadores
-        </h3>
+        <div>
+          <h3 class="text-sm font-semibold text-slate-700">
+            1. Indicadores
+          </h3>
+          <p class="text-xs text-slate-500">
+            Cumplimiento formal con evidencia aprobada
+          </p>
+        </div>
         <Button
           v-if="puedeEditar"
           label="Agregar indicador"
@@ -302,9 +307,14 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
     <!-- Actividades -->
     <div class="mt-6">
       <div class="mb-2 flex items-center justify-between">
-        <h3 class="text-sm font-semibold text-slate-700">
-          Actividades ({{ resultado.actividades.length }})
-        </h3>
+        <div>
+          <h3 class="text-sm font-semibold text-slate-700">
+            2. Actividades ({{ resultado.actividades.length }})
+          </h3>
+          <p class="text-xs text-slate-500">
+            Avance de trabajo operativo (no habilita cuotas)
+          </p>
+        </div>
         <Button
           v-if="puedeEditar"
           label="Agregar actividad"

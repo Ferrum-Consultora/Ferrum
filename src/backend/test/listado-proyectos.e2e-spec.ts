@@ -113,14 +113,15 @@ describe('Listado de proyectos e indicadores (e2e, RF-04)', () => {
     expect((await listar('tecnico', { q: codigo }).expect(200)).body.total).toBe(0);
   });
 
-  it('el avance sale del marco lógico: sin actividades es 0 % aunque el proyecto tenga un número guardado', async () => {
-    // Un valor suelto en la columna (como el que traían los datos de ejemplo) no debe mostrarse
+  it('sin actividades el avance de trabajo es 0 %; el cumplimiento formal usa la columna de indicadores', async () => {
     await ds.query(`UPDATE proyectos SET cumplimiento_pct = 58 WHERE id = $1`, [proyectoId]);
     const res = await listar('admin', { q: codigo }).expect(200);
-    expect(Number(res.body.items[0].cumplimientoPct)).toBe(0);
+    expect(Number(res.body.items[0].avanceTrabajoPct)).toBe(0);
+    expect(Number(res.body.items[0].cumplimientoIndicadoresPct)).toBe(58);
+    expect(res.body.items[0].cumplimientoPct).toBeUndefined();
   });
 
-  it('con actividades, el avance es el promedio de su avance', async () => {
+  it('con actividades, el avance de trabajo es el promedio de su avance', async () => {
     const server = app.getHttpServer();
     const resultado = await request(server)
       .post(`/api/proyectos/${proyectoId}/resultados`)
@@ -139,7 +140,7 @@ describe('Listado de proyectos e indicadores (e2e, RF-04)', () => {
     await request(server).patch(`/api/proyectos/${proyectoId}/actividades/${a1.body.id}/estado`).set(bearer('admin')).send({ estado: 'COMPLETADA' }).expect(200);
 
     const res = await listar('admin', { q: codigo }).expect(200);
-    expect(Number(res.body.items[0].cumplimientoPct)).toBe(50);
+    expect(Number(res.body.items[0].avanceTrabajoPct)).toBe(50);
   });
 
   it('sin sesión el listado responde 401', async () => {

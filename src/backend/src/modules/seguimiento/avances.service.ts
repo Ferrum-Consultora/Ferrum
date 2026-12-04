@@ -14,8 +14,10 @@ import { StorageAdapter } from '../../infrastructure/storage/storage.adapter';
 import type { UsuarioAutenticado } from '../auth/types/auth.types';
 import { Actividad } from '../marco-logico/entities/actividad.entity';
 import { Iov } from '../marco-logico/entities/iov.entity';
+import { Tarea } from '../marco-logico/entities/tarea.entity';
 import { esFechaValida, hoyIso } from '../marco-logico/utils/estado-efectivo';
 import { codigoPg } from '../marco-logico/utils/errores-pg';
+import { redondearPeso } from '../marco-logico/utils/pesos';
 import { Proyecto } from '../proyectos/entities/proyecto.entity';
 import { RolUsuario } from '../proyectos/entities/usuario.entity';
 import type { AvanceVista, EvidenciaVista, HistorialVista, ObjetivoHistorial } from './avances.types';
@@ -252,6 +254,22 @@ export class AvancesService {
     if (objetivo.tipo === 'IOV' && dto.valorReportado === undefined) {
       throw new BadRequestException('Indica el valor alcanzado (valorReportado): un avance de indicador lo necesita.');
     }
+    if (objetivo.tipo === 'ACTIVIDAD') {
+      if (dto.valorReportado === undefined) {
+        throw new BadRequestException(
+          'Indica el % de avance de trabajo (0–100) que respalda la evidencia. No se admite avance sin respaldo.',
+        );
+      }
+      if (dto.valorReportado > 100) {
+        throw new BadRequestException('El % de avance de una actividad no puede superar 100.');
+      }
+      const nTareas = await this.ds.getRepository(Tarea).count({ where: { actividadId: dto.actividadId! } });
+      if (nTareas > 0) {
+        throw new UnprocessableEntityException(
+          'Esta actividad tiene tareas ponderadas: el avance se actualiza al completarlas, no con un % libre.',
+        );
+      }
+    }
     this.validarFechaCorte(dto.fechaCorte, proyecto);
 
     const avance = await this.avances.save(
@@ -459,6 +477,22 @@ export class AvancesService {
       await m.save(Object.assign(fila, cambios));
       // SGP-95: lo aprobado de un indicador mueve su cumplimiento, el de su resultado y el del proyecto.
       if (estado === 'APROBADO' && avance.iovId) await this.cumplimiento.desdeIndicador(avance.iovId, m);
+      // Avance de trabajo con evidencia: actualiza el % de la actividad (sin tareas).
+      if (estado === 'APROBADO' && avance.actividadId && avance.valorReportado != null) {
+        const act = await m.findOne(Actividad, { where: { id: avance.actividadId }, lock: { mode: 'pessimistic_write' } });
+        if (act && act.tipoCronograma === 'CONTINUO') {
+          const nTareas = await m.count(Tarea, { where: { actividadId: act.id } });
+          if (nTareas === 0) {
+            const valor = redondearPeso(Math.min(100, Math.max(0, Number(avance.valorReportado))));
+            act.cumplimientoPct = valor;
+            act.estado = valor >= 100 ? 'COMPLETADA' : valor > 0 ? 'EN_CURSO' : 'PENDIENTE';
+            const hoy = hoyIso();
+            act.fechaRealInicio = act.fechaRealInicio ?? (valor > 0 ? hoy : null);
+            act.fechaRealFin = valor >= 100 ? hoy : null;
+            await m.save(act);
+          }
+        }
+      }
     });
     return this.vista(proyectoId, avance.id, usuario);
   }

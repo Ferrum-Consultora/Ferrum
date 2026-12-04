@@ -1,6 +1,6 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { PartialType } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 import { ESTADOS_TAREA, type EstadoTarea } from '../entities/tarea.entity';
 import { FechaIso } from './fecha';
 
@@ -19,6 +19,14 @@ export class CrearTareaDto {
   @IsOptional()
   @FechaIso('fechaLimite')
   fechaLimite?: string;
+
+  /** Peso en el avance de la actividad. Si se omite, el sistema reparte en partes iguales (Σ=100). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  peso?: number;
 }
 
 export class EditarTareaDto extends PartialType(CrearTareaDto) {

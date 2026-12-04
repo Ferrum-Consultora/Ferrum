@@ -65,6 +65,10 @@ export class Actividad {
   @Column({ name: 'fuentes_verificacion', type: 'text', nullable: true })
   fuentesVerificacion!: string | null;
 
+  /** Peso en el avance de trabajo del resultado (hermanos Σ = 100). */
+  @Column({ type: 'numeric', precision: 5, scale: 2, default: 0, transformer: numerico })
+  peso!: number;
+
   @Column({ name: 'cumplimiento_pct', type: 'numeric', precision: 5, scale: 2, default: 0, transformer: numerico })
   cumplimientoPct!: number;
 

@@ -272,7 +272,7 @@ async function guardar() {
             <span
               v-else
               class="text-sm text-slate-600"
-            >Cumplimiento del proyecto</span>
+            >Cumplimiento con evidencia del proyecto</span>
             <InputNumber
               v-model="c.umbralPct"
               mode="decimal"

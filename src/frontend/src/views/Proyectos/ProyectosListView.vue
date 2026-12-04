@@ -82,7 +82,8 @@ onMounted(cargar);
 
 const abrir = (id: string) => router.push({ name: 'proyecto-resumen', params: { id } });
 const abrirMarco = (id: string) => router.push({ name: 'proyecto-plan', params: { id } });
-const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
+const avanceTrabajo = (p: ProyectoResumen) => Number(p.avanceTrabajoPct) || 0;
+const cumplimiento = (p: ProyectoResumen) => Number(p.cumplimientoIndicadoresPct) || 0;
 </script>
 
 <template>
@@ -186,25 +187,44 @@ const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
         </template>
       </Column>
       <Column
-        header="Avance físico"
-        class="w-40"
+        header="Cumplimiento"
+        class="w-36"
       >
         <template #body="{ data }">
           <div
             class="flex items-center gap-2"
-            data-test="avance-fisico"
+            data-test="cumplimiento-indicadores"
+            title="Indicadores con evidencias aprobadas (cuotas)"
           >
             <BarraAvance
-              :pct="avance(data)"
-              :etiqueta="`Avance físico de ${data.codigo}`"
+              :pct="cumplimiento(data)"
+              :etiqueta="`Cumplimiento con evidencia de ${data.codigo}`"
             />
-            <span class="w-9 text-right text-xs tabular-nums text-slate-600">{{ Math.round(avance(data)) }}%</span>
+            <span class="w-9 text-right text-xs tabular-nums text-slate-600">{{ Math.round(cumplimiento(data)) }}%</span>
           </div>
         </template>
       </Column>
       <Column
-        header="Avance financiero"
-        class="w-40"
+        header="Trabajo"
+        class="w-36"
+      >
+        <template #body="{ data }">
+          <div
+            class="flex items-center gap-2"
+            data-test="avance-trabajo"
+            title="Promedio del avance operativo de actividades"
+          >
+            <BarraAvance
+              :pct="avanceTrabajo(data)"
+              :etiqueta="`Avance de trabajo de ${data.codigo}`"
+            />
+            <span class="w-9 text-right text-xs tabular-nums text-slate-600">{{ Math.round(avanceTrabajo(data)) }}%</span>
+          </div>
+        </template>
+      </Column>
+      <Column
+        header="Financiero"
+        class="w-36"
       >
         <template #body="{ data }">
           <div
@@ -213,7 +233,7 @@ const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
           >
             <BarraAvance
               :pct="Number(data.ejecucionPct) || 0"
-              :etiqueta="`Avance financiero de ${data.codigo}`"
+              :etiqueta="`Ejecución financiera de ${data.codigo}`"
             />
             <span class="w-9 text-right text-xs tabular-nums text-slate-600">{{ Math.round(Number(data.ejecucionPct) || 0) }}%</span>
           </div>

@@ -60,7 +60,7 @@ describe('DashboardView: un panel para cada rol', () => {
       items: [{
         id: 'p-1', codigo: 'PRY-DEMO-001', nombre: 'Escuela de padres', estado: 'EN_EJECUCION',
         presupuestoTotal: '214500.00', moneda: 'BOB', fechaInicio: '2026-07-16', fechaFin: '2027-02-11',
-        cumplimientoPct: '70.00', ejecucionPct: 18.5, equipoActivo: 2, supervisores: 'Rodrigo Mamani',
+        cumplimientoIndicadoresPct: '70.00', avanceTrabajoPct: '55.00', ejecucionPct: 18.5, equipoActivo: 2, supervisores: 'Rodrigo Mamani',
       }],
       total: 1, page: 1, limit: 6,
     });
@@ -89,12 +89,13 @@ describe('DashboardView: un panel para cada rol', () => {
       expect(filas[0].text()).toContain('5 días');
     });
 
-    it('muestra proyectos en ejecución con avance físico y financiero (SGP-71)', async () => {
+    it('muestra proyectos en ejecución con cumplimiento, trabajo y financiero', async () => {
       const wrapper = await montar('administrador');
       expect(listarProyectos).toHaveBeenCalledWith(expect.objectContaining({ estado: 'EN_EJECUCION' }));
       const fila = wrapper.get('[data-test="proyecto-activo"]');
       expect(fila.text()).toContain('PRY-DEMO-001');
       expect(fila.text()).toContain('70%');
+      expect(fila.text()).toContain('55%');
       expect(fila.text()).toContain('19%');
     });
 

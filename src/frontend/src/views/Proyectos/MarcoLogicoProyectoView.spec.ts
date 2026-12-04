@@ -31,7 +31,7 @@ function actividad(c: Partial<Actividad>): Actividad {
   return {
     id: 'a-x', resultadoId: 'r-1', iovId: null, codigo: 'A.1.1', nombre: 'Actividad', descripcion: null, responsableId: null,
     fechaInicio: '2026-09-01', fechaFin: '2027-01-29', estado: 'PENDIENTE', estadoEfectivo: 'PENDIENTE', tipoCronograma: 'CONTINUO',
-    metaCuantitativa: null, unidadMeta: null, fuentesVerificacion: null, cumplimientoPct: 0, sesiones: [], tareas: [], ...c,
+    metaCuantitativa: null, unidadMeta: null, fuentesVerificacion: null, peso: 100, cumplimientoPct: 0, sesiones: [], tareas: [], ...c,
   };
 }
 
@@ -41,7 +41,7 @@ function arbol(estado = 'EN_EJECUCION'): ArbolMarcoLogico {
     proyecto: { id: 'p-1', codigo: 'PRY-AGRO-2026', nombre: 'Producción agroecológica', estado, fechaInicio: '2026-09-01', fechaFin: '2027-03-31', cumplimientoPct: 42.5 },
     resultados: [
       {
-        id: 'r-1', proyectoId: 'p-1', codigo: 'R.1', descripcion: 'Implementados sistemas de producción agroecológica', peso: 0, cumplimientoPct: 0, objetivoEspecificoId: null,
+        id: 'r-1', proyectoId: 'p-1', codigo: 'R.1', descripcion: 'Implementados sistemas de producción agroecológica', peso: 100, cumplimientoPct: 0, objetivoEspecificoId: 'oe-1',
         indicadores: [
           {
             id: 'i-1', resultadoId: 'r-1', codigo: 'I.O.V. 1.1', descripcion: 'El 80 % de los cultivos se han caracterizado', unidad: '%',
@@ -52,11 +52,12 @@ function arbol(estado = 'EN_EJECUCION'): ArbolMarcoLogico {
           actividad({
             id: 'a-1', codigo: 'A.1.1', nombre: 'Identificación de cultivos', responsableId: YO, fechaFin: '2026-10-15', estado: 'EN_CURSO',
             estadoEfectivo: 'RETRASADA', cumplimientoPct: 85, metaCuantitativa: 10, unidadMeta: 'cultivos',
-            tareas: [{ id: 't-1', actividadId: 'a-1', nombre: 'Reunirse con los jefes de manzana', responsableId: null, estado: 'PENDIENTE', fechaLimite: null, cerradoAt: null }],
+            peso: 40,
+            tareas: [{ id: 't-1', actividadId: 'a-1', nombre: 'Reunirse con los jefes de manzana', peso: 100, responsableId: null, estado: 'PENDIENTE', fechaLimite: null, cerradoAt: null }],
           }),
           actividad({
             id: 'a-2', codigo: 'A.1.3', nombre: 'Talleres de intercambio', tipoCronograma: 'DISCRETO', responsableId: 'otro-tecnico', estado: 'EN_CURSO',
-            estadoEfectivo: 'EN_CURSO', cumplimientoPct: 50,
+            estadoEfectivo: 'EN_CURSO', cumplimientoPct: 50, peso: 30,
             sesiones: [
               { id: 's-1', actividadId: 'a-2', fecha: '2026-10-06', realizada: true, realizadaAt: '2026-10-06T21:00:00Z' },
               { id: 's-2', actividadId: 'a-2', fecha: '2026-10-20', realizada: false, realizadaAt: null },
@@ -64,7 +65,7 @@ function arbol(estado = 'EN_EJECUCION'): ArbolMarcoLogico {
           }),
           actividad({
             id: 'a-3', codigo: 'A.1.4', nombre: 'Capacitaciones', tipoCronograma: 'DISCRETO', responsableId: YO, estado: 'EN_CURSO',
-            estadoEfectivo: 'EN_CURSO', cumplimientoPct: 50,
+            estadoEfectivo: 'EN_CURSO', cumplimientoPct: 50, peso: 30,
             sesiones: [{ id: 's-3', actividadId: 'a-3', fecha: '2026-11-10', realizada: false, realizadaAt: null }],
           }),
         ],
@@ -131,10 +132,11 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
     expect(wrapper.get('[data-test="actividad-A.1.1"]').text()).toContain('Lucía Condori');
   });
 
-  it('lista objetivos específicos y permite abrir el diálogo de alta (SGP-162)', async () => {
+  it('lista objetivos específicos en la jerarquía y permite abrir el diálogo de alta (SGP-162)', async () => {
     const wrapper = await montar('administrador');
 
-    expect(wrapper.get('[data-test="tabla-objetivos"]').text()).toContain('OE.1');
+    const grupos = wrapper.findAll('[data-test="grupo-oe"]');
+    expect(grupos.some((g) => g.text().includes('OE.1'))).toBe(true);
     expect(wrapper.get('[data-test="total-objetivos"]').text()).toBe('1');
     expect(wrapper.find('[data-test="nuevo-objetivo"]').exists()).toBe(true);
     await wrapper.get('[data-test="nuevo-objetivo"]').trigger('click');
@@ -177,14 +179,11 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
     for (const s of ajenas) expect(s.attributes('disabled')).toBeDefined();
   });
 
-  it('el Técnico responsable actualiza el avance de una actividad continua', async () => {
-    api.cambiarEstadoActividad.mockResolvedValue({});
+  it('el Técnico responsable ve que el avance de trabajo no se indica a mano', async () => {
     const wrapper = await montar('tecnico');
-
-    await wrapper.get('[data-test="actividad-A.1.1"] [data-test="completar"]').trigger('click');
-    await flushPromises();
-
-    expect(api.cambiarEstadoActividad).toHaveBeenCalledWith('p-1', 'a-1', 'COMPLETADA', undefined);
+    const ayuda = wrapper.get('[data-test="actividad-A.1.1"] [data-test="ayuda-avance"]').text();
+    expect(ayuda).toMatch(/tareas|evidencia/i);
+    expect(wrapper.find('[data-test="actividad-A.1.1"] [data-test="avance-input"]').exists()).toBe(false);
   });
 
   it('el Técnico responsable completa una tarea', async () => {
@@ -200,7 +199,7 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
   it('CP-24: lista tres tareas con su descripción, estado y responsable', async () => {
     const datos = arbol();
     datos.resultados[0].actividades[0].tareas = ['Preparar material', 'Convocar familias', 'Registrar asistencia'].map((nombre, i) => ({
-      id: `t-${i}`, actividadId: 'a-1', nombre, responsableId: YO, estado: 'PENDIENTE', fechaLimite: '2026-12-01', cerradoAt: null,
+      id: `t-${i}`, actividadId: 'a-1', nombre, peso: i < 2 ? 33.33 : 33.34, responsableId: YO, estado: 'PENDIENTE' as const, fechaLimite: '2026-12-01', cerradoAt: null,
     }));
     api.obtenerMarcoLogico.mockResolvedValue(datos);
     const w = await montar('tecnico');
@@ -222,16 +221,17 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
     expect(api.cambiarEstadoTarea).toHaveBeenCalledWith('p-1', 'delegada', 'COMPLETADA');
   });
 
-  it('SGP-82: el técnico responsable ve "Reportar con evidencia" en su actividad; en la ajena, solo consulta', async () => {
+  it('SGP-82: el técnico responsable adjunta evidencia en su actividad; en la ajena, solo consulta', async () => {
     const wrapper = await montar('tecnico');
-    expect(wrapper.get('[data-test="actividad-A.1.1"] [data-test="ver-avances"]').text()).toContain('Reportar con evidencia');
-    expect(wrapper.get('[data-test="actividad-A.1.3"] [data-test="ver-avances"]').text()).toBe('Ver reportes');
+    expect(wrapper.get('[data-test="actividad-A.1.1"] [data-test="ver-avances"]').text()).toContain('Adjuntar evidencia');
+    expect(wrapper.get('[data-test="actividad-A.1.3"] [data-test="ver-avances"]').text()).toBe('Ver evidencias');
   });
 
   it('SGP-82: el Administrador y el Supervisor revisan avances pero no los registran', async () => {
     for (const rol of ['administrador', 'supervisor'] as const) {
       const wrapper = await montar(rol);
-      for (const b of wrapper.findAll('[data-test="ver-avances"], [data-test="ver-avances-iov"]')) expect(b.text()).toBe('Ver reportes');
+      for (const b of wrapper.findAll('[data-test="ver-avances"]')) expect(b.text()).toBe('Ver evidencias');
+      for (const b of wrapper.findAll('[data-test="ver-avances-iov"]')) expect(b.text()).toBe('Ver reportes');
     }
   });
 
@@ -249,15 +249,15 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
     const wrapper = await montar('tecnico');
 
     expect(wrapper.get('[data-test="solo-mias"]').text()).toContain('solo las actividades que tienes a tu cargo');
-    expect(wrapper.text()).toContain('Mi avance');
-    expect(wrapper.text()).not.toContain('Avance de actividades');
+    expect(wrapper.text()).toContain('Mi avance de trabajo');
+    expect(wrapper.text()).not.toContain('Avance de trabajo del proyecto');
   });
 
   it('el Administrador y el Supervisor ven el marco lógico completo, sin ese aviso', async () => {
     for (const rol of ['administrador', 'supervisor'] as const) {
       const wrapper = await montar(rol);
       expect(wrapper.find('[data-test="solo-mias"]').exists()).toBe(false);
-      expect(wrapper.text()).toContain('Avance de actividades');
+      expect(wrapper.text()).toContain('Avance de trabajo');
     }
   });
 
@@ -286,6 +286,7 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
 
   it('un proyecto sin resultados lo explica', async () => {
     api.obtenerMarcoLogico.mockResolvedValue({ ...arbol(), resultados: [] });
+    api.obtenerObjetivos.mockResolvedValue([]);
     const wrapper = await montar('administrador');
 
     expect(wrapper.get('[data-test="vacio"]').text()).toContain('todavía no tiene marco lógico');

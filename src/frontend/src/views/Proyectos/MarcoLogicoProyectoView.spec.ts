@@ -222,7 +222,7 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
 
   it('el responsable de una tarea delegada puede cerrarla sin operar sobre la actividad ajena', async () => {
     const datos = arbol();
-    datos.resultados[0].actividades[1].tareas = [{ id: 'delegada', actividadId: 'a-2', nombre: 'Encuesta', responsableId: YO, estado: 'PENDIENTE', fechaLimite: null, cerradoAt: null }];
+    datos.resultados[0].actividades[1].tareas = [{ id: 'delegada', actividadId: 'a-2', nombre: 'Encuesta', responsableId: YO, estado: 'PENDIENTE', fechaLimite: null, cerradoAt: null, peso: 100 }];
     api.obtenerMarcoLogico.mockResolvedValue(datos);
     const w = await montar('tecnico');
     const a = w.get('[data-test="actividad-A.1.3"]');

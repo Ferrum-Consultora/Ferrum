@@ -2,7 +2,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { waitUntil } from '@vercel/functions';
 import { IsNull, MoreThan, Repository } from 'typeorm';
+import { enVercel } from '../../../common/entorno';
 import { MailService } from '../../../infrastructure/mail/mail.service';
 import { Usuario } from '../../proyectos/entities/usuario.entity';
 import { MINUTOS_VIGENCIA_RESET } from '../constants/auth.constants';
@@ -56,12 +58,14 @@ export class PasswordResetService {
 
     const enlace = `${this.urlBase}/restablecer?token=${token}`;
     const correo = correoRestablecer(usuario.nombre, enlace);
-    // Se envía sin esperar: la respuesta tarda lo mismo exista o no el correo, y un SMTP caído no rompe la solicitud
-    void this.mail
+    // Se envía sin esperar: un SMTP caído no rompe la solicitud.
+    const envio = this.mail
       .send({ to: usuario.email, subject: correo.subject, html: correo.html, text: correo.text })
       .catch((e: unknown) =>
         this.logger.error(`No se pudo enviar el correo de restablecimiento: ${e instanceof Error ? e.message : String(e)}`),
       );
+    // En Vercel la función se congela apenas sale la respuesta: sin waitUntil el correo nunca terminaba de enviarse
+    if (enVercel()) waitUntil(envio);
   }
 
   /** Cambia la contraseña con el token del enlace. Un token usado, vencido o inexistente responde igual (400). */

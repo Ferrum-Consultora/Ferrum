@@ -7,6 +7,7 @@ import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filt
 import { StorageAdapter } from '../src/infrastructure/storage/storage.adapter';
 import { hoyIso } from '../src/modules/marco-logico/utils/estado-efectivo';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 /** Almacenamiento en memoria: deja ver qué archivos se guardaron y cuáles se borraron. */
 class AlmacenamientoEnMemoria extends StorageAdapter {
@@ -86,7 +87,7 @@ describe('Desembolsos y gastos (e2e, SGP-117)', () => {
     await admin('post', `/proyectos/${ids.proyecto}/equipo`, { usuarioId: ids.lucia }).expect(201);
     await admin('post', `/proyectos/${ids.proyecto}/supervisores`, { usuarioId: ids.supervisor }).expect(201);
     await admin('patch', `/proyectos/${ids.proyecto}/presupuesto`, { monto: '500000', moneda: 'BOB' }).expect(200);
-    ids.r1 = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto' }).expect(201)).body.id;
+    ids.r1 = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto', objetivoEspecificoId: await objetivoDe(ds, ids.proyecto) }).expect(201)).body.id;
     const actividad = async (cod: string) =>
       (await admin('post', `/proyectos/${ids.proyecto}/resultados/${ids.r1}/actividades`, {
         codigo: cod, nombre: `Actividad ${cod}`, tipoCronograma: 'CONTINUO', fechaInicio: '2026-02-01', fechaFin: '2027-05-31', responsableId: ids.lucia,

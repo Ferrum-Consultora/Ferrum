@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filter';
 import { StorageAdapter } from '../src/infrastructure/storage/storage.adapter';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 /** Almacenamiento que no guarda nada: aquí solo importa el historial. */
 class AlmacenamientoNulo extends StorageAdapter {
@@ -78,7 +79,7 @@ describe('Historial de avances (e2e, SGP-116)', () => {
     await admin('patch', `/proyectos/${ids.proyecto}/estado`, { estado: 'EN_EJECUCION' }).expect(200);
     for (const usuarioId of [ids.lucia, ids.marco]) await admin('post', `/proyectos/${ids.proyecto}/equipo`, { usuarioId }).expect(201);
     await admin('post', `/proyectos/${ids.proyecto}/supervisores`, { usuarioId: ids.supervisor }).expect(201);
-    ids.resultado = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto' }).expect(201)).body.id;
+    ids.resultado = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto', objetivoEspecificoId: await objetivoDe(ds, ids.proyecto) }).expect(201)).body.id;
     ids.iov = (await admin('post', `/proyectos/${ids.proyecto}/resultados/${ids.resultado}/indicadores`, {
       codigo: 'I.O.V. 1.2', descripcion: 'Beneficiarios con huerto instalado', unidad: 'beneficiarios', meta: 130, fuenteVerificacion: 'Informe técnico', responsableId: ids.lucia,
     }).expect(201)).body.id;
@@ -133,7 +134,7 @@ describe('Historial de avances (e2e, SGP-116)', () => {
   });
 
   it('el mismo historial está disponible para cada actividad', async () => {
-    const id = await enviado('2026-04-15', 0, { actividadId: ids.actividad, descripcion: 'Huertos en la zona alta' });
+    const id = await enviado('2026-04-15', 0, { actividadId: ids.actividad, valorReportado: 40, descripcion: 'Huertos en la zona alta' });
     const r = (await historial('supervisor', `actividadId=${ids.actividad}`).expect(200)).body;
     expect(r.objetivo).toEqual(expect.objectContaining({ tipo: 'ACTIVIDAD', codigo: 'A.1.1' }));
     expect(r.avances.map((a: AvanceHistorial) => a.id)).toEqual([id]);

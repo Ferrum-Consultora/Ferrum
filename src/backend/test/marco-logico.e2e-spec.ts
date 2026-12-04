@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filter';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 /**
  * Sprint 2 (SGP-9, 10, 79, 81, 111, 113): marco lógico de un proyecto, de punta a punta.
@@ -74,14 +75,15 @@ describe('Marco lógico (e2e, RF-05 a RF-15, RF-24, RF-25)', () => {
       const res = await request(http())
         .post(`${base()}/resultados`)
         .set(bearer('admin'))
-        .send({ codigo: 'R.1', descripcion: 'Las personas de la zona se llevan bien' })
+        .send({ codigo: 'R.1', descripcion: 'Las personas de la zona se llevan bien', objetivoEspecificoId: await objetivoDe(ds, proyectoId) })
         .expect(201);
       resultadoId = res.body.id;
-      expect(res.body).toMatchObject({ codigo: 'R.1', peso: 0, cumplimientoPct: 0 });
+      // Primer resultado del OE: se lleva todo el peso (Σ=100)
+      expect(res.body).toMatchObject({ codigo: 'R.1', peso: 100, cumplimientoPct: 0 });
     });
 
     it('CP-05: un código repetido en el mismo proyecto responde 409', async () => {
-      await request(http()).post(`${base()}/resultados`).set(bearer('admin')).send({ codigo: 'R.1', descripcion: 'otro' }).expect(409);
+      await request(http()).post(`${base()}/resultados`).set(bearer('admin')).send({ codigo: 'R.1', descripcion: 'otro', objetivoEspecificoId: await objetivoDe(ds, proyectoId) }).expect(409);
     });
 
     it('el Técnico y el Supervisor no pueden crear resultados (403)', async () => {
@@ -117,12 +119,19 @@ describe('Marco lógico (e2e, RF-05 a RF-15, RF-24, RF-25)', () => {
       expect(res.body.detail).toContain('distinta de la línea base');
     });
 
-    it('la suma de pesos no puede superar el 100 % (422)', async () => {
-      await request(http())
+    it('los pesos de los indicadores se reparten para sumar 100 % y se reequilibran al borrar', async () => {
+      const pesos = async () =>
+        ((await request(http()).get(`${base()}/marco-logico`).set(bearer('admin')).expect(200)).body.resultados[0].indicadores as { codigo: string; peso: number }[])
+          .map((i) => [i.codigo, Number(i.peso)]);
+      const nuevo = await request(http())
         .post(`${base()}/resultados/${resultadoId}/indicadores`)
         .set(bearer('admin'))
         .send({ codigo: 'I.O.V. 1.2', descripcion: 'x', unidad: 'beneficiarios', meta: 130, peso: 50, fuenteVerificacion: 'x' })
-        .expect(422);
+        .expect(201);
+      // El nuevo conserva su 50 % y el resto (50 %) queda para el que ya estaba
+      expect(await pesos()).toEqual([['I.O.V. 1.1', 50], ['I.O.V. 1.2', 50]]);
+      await request(http()).delete(`${base()}/resultados/${resultadoId}/indicadores/${nuevo.body.id}`).set(bearer('admin')).expect(204);
+      expect(await pesos()).toEqual([['I.O.V. 1.1', 100]]);
     });
 
     it('un código de indicador repetido responde 409', async () => {
@@ -227,18 +236,14 @@ describe('Marco lógico (e2e, RF-05 a RF-15, RF-24, RF-25)', () => {
       sesionIds = discreta.sesiones.map((s: { id: string }) => s.id);
     });
 
-    it('el Técnico responsable marca una actividad continua en curso con su avance', async () => {
-      const res = await request(http())
-        .patch(`${base()}/actividades/${continuaId}/estado`)
-        .set(bearer('tecnico'))
-        .send({ estado: 'EN_CURSO', cumplimientoPct: 40 })
-        .expect(200);
-      expect(res.body).toMatchObject({ estado: 'EN_CURSO', cumplimientoPct: 40 });
+    it('el Técnico responsable marca una actividad continua en curso, pero no le pone % a mano (422)', async () => {
+      await request(http()).patch(`${base()}/actividades/${continuaId}/estado`).set(bearer('tecnico')).send({ estado: 'EN_CURSO', cumplimientoPct: 40 }).expect(422);
+      const res = await request(http()).patch(`${base()}/actividades/${continuaId}/estado`).set(bearer('tecnico')).send({ estado: 'EN_CURSO' }).expect(200);
+      expect(res.body).toMatchObject({ estado: 'EN_CURSO', cumplimientoPct: 0 });
     });
 
-    it('al completarla el avance queda en 100 %', async () => {
-      const res = await request(http()).patch(`${base()}/actividades/${continuaId}/estado`).set(bearer('tecnico')).send({ estado: 'COMPLETADA' }).expect(200);
-      expect(res.body).toMatchObject({ estado: 'COMPLETADA', cumplimientoPct: 100 });
+    it('sin tareas no se completa a mano: el 100 % llega con un avance con evidencia aprobado (422)', async () => {
+      await request(http()).patch(`${base()}/actividades/${continuaId}/estado`).set(bearer('tecnico')).send({ estado: 'COMPLETADA' }).expect(422);
     });
 
     it('el estado de una actividad discreta no se cambia a mano: se marca por sesión (422)', async () => {
@@ -403,7 +408,7 @@ describe('Marco lógico (e2e, RF-05 a RF-15, RF-24, RF-25)', () => {
     it('RN-09: en un proyecto cerrado el marco lógico queda en solo lectura (422)', async () => {
       await request(http()).patch(`${base()}/estado`).set(bearer('admin')).send({ estado: 'EN_EJECUCION' }).expect(200);
       await request(http()).patch(`${base()}/estado`).set(bearer('admin')).send({ estado: 'CERRADO' }).expect(200);
-      await request(http()).post(`${base()}/resultados`).set(bearer('admin')).send({ codigo: 'R.7', descripcion: 'x' }).expect(422);
+      await request(http()).post(`${base()}/resultados`).set(bearer('admin')).send({ codigo: 'R.7', descripcion: 'x', objetivoEspecificoId: await objetivoDe(ds, proyectoId) }).expect(422);
       // Solo lectura: se puede consultar
       await request(http()).get(`${base()}/marco-logico`).set(bearer('admin')).expect(200);
     });

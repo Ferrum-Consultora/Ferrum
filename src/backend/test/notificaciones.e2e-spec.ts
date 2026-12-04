@@ -10,6 +10,7 @@ import { ProcesoRetrasosService } from '../src/modules/marco-logico/services/pro
 import { hoyIso } from '../src/modules/marco-logico/utils/estado-efectivo';
 import { ColaCorreoService } from '../src/modules/notificaciones/cola-correo.service';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 class AlmacenamientoNulo extends StorageAdapter {
   async upload() {}
@@ -94,7 +95,7 @@ describe('Notificaciones por correo (e2e, SGP-85)', () => {
     ids.proyecto = (await admin('post', '/proyectos', { codigo, nombre: 'Proyecto con avisos', fechaInicio: '2026-01-05', fechaFin: '2027-06-30' }).expect(201)).body.id;
     await admin('patch', `/proyectos/${ids.proyecto}/estado`, { estado: 'EN_EJECUCION' }).expect(200);
     await admin('post', `/proyectos/${ids.proyecto}/equipo`, { usuarioId: ids.lucia }).expect(201);
-    ids.r1 = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto' }).expect(201)).body.id;
+    ids.r1 = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto', objetivoEspecificoId: await objetivoDe(ds, ids.proyecto) }).expect(201)).body.id;
     ids.iov = (await admin('post', `/proyectos/${ids.proyecto}/resultados/${ids.r1}/indicadores`, {
       codigo: 'I.O.V. 1.1', descripcion: 'Huertos instalados', unidad: 'huertos', meta: 100, fuenteVerificacion: 'Acta', responsableId: ids.lucia,
     }).expect(201)).body.id;

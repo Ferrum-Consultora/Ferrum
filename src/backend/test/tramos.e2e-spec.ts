@@ -7,6 +7,7 @@ import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filt
 import { StorageAdapter } from '../src/infrastructure/storage/storage.adapter';
 import { hoyIso } from '../src/modules/marco-logico/utils/estado-efectivo';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 class AlmacenamientoNulo extends StorageAdapter {
   async upload() {}
@@ -68,7 +69,7 @@ describe('Tramos de desembolso (e2e, SGP-84)', () => {
     await admin('patch', `/proyectos/${ids.proyecto}/estado`, { estado: 'EN_EJECUCION' }).expect(200);
     await admin('post', `/proyectos/${ids.proyecto}/equipo`, { usuarioId: ids.lucia }).expect(201);
     await admin('post', `/proyectos/${ids.proyecto}/supervisores`, { usuarioId: ids.supervisor }).expect(201);
-    ids.r1 = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto' }).expect(201)).body.id;
+    ids.r1 = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto', objetivoEspecificoId: await objetivoDe(ds, ids.proyecto) }).expect(201)).body.id;
     ids.a = (await admin('post', `/proyectos/${ids.proyecto}/resultados/${ids.r1}/indicadores`, {
       codigo: 'I.O.V. 1.1', descripcion: 'Huertos instalados', unidad: 'huertos', meta: 100, fuenteVerificacion: 'Acta', responsableId: ids.lucia,
     }).expect(201)).body.id;

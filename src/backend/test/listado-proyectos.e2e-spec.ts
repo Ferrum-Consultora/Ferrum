@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filter';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 /**
  * SGP-71 / RF-04: listado de proyectos y panel de indicadores, con alcance por rol (RN-10).
@@ -126,7 +127,7 @@ describe('Listado de proyectos e indicadores (e2e, RF-04)', () => {
     const resultado = await request(server)
       .post(`/api/proyectos/${proyectoId}/resultados`)
       .set(bearer('admin'))
-      .send({ codigo: 'R.1', descripcion: 'Resultado para el avance' })
+      .send({ codigo: 'R.1', descripcion: 'Resultado para el avance', objetivoEspecificoId: await objetivoDe(ds, proyectoId) })
       .expect(201);
     const nueva = (cod: string) =>
       request(server)
@@ -136,8 +137,9 @@ describe('Listado de proyectos e indicadores (e2e, RF-04)', () => {
         .expect(201);
     const a1 = await nueva('A.1.1');
     await nueva('A.1.2');
-    // Una completada (100 %) y otra pendiente (0 %) → 50 %
-    await request(server).patch(`/api/proyectos/${proyectoId}/actividades/${a1.body.id}/estado`).set(bearer('admin')).send({ estado: 'COMPLETADA' }).expect(200);
+    // Una completada (100 %, al cerrar su única tarea) y otra pendiente (0 %) → 50 %
+    const tarea = await request(server).post(`/api/proyectos/${proyectoId}/actividades/${a1.body.id}/tareas`).set(bearer('admin')).send({ nombre: 'Única tarea' }).expect(201);
+    await request(server).patch(`/api/proyectos/${proyectoId}/tareas/${tarea.body.id}`).set(bearer('admin')).send({ estado: 'COMPLETADA' }).expect(200);
 
     const res = await listar('admin', { q: codigo }).expect(200);
     expect(Number(res.body.items[0].avanceTrabajoPct)).toBe(50);

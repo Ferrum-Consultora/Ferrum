@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filter';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 /**
  * Cada rol ve solo lo suyo: el Administrador todo; el Supervisor, los proyectos que supervisa;
@@ -59,7 +60,7 @@ describe('Visibilidad por rol (e2e)', () => {
     await asignar(`/proyectos/${ids.proyectoB}/equipo`, ids.marco).expect(201);
 
     const resultado = (
-      await request(http()).post(`/api/proyectos/${ids.proyectoA}/resultados`).set(bearer('admin')).send({ codigo: 'R.1', descripcion: 'Resultado de prueba' }).expect(201)
+      await request(http()).post(`/api/proyectos/${ids.proyectoA}/resultados`).set(bearer('admin')).send({ codigo: 'R.1', descripcion: 'Resultado de prueba', objetivoEspecificoId: await objetivoDe(ds, ids.proyectoA) }).expect(201)
     ).body.id as string;
     const actividad = async (codigo: string, responsableId: string) =>
       (
@@ -158,7 +159,7 @@ describe('Visibilidad por rol (e2e)', () => {
     });
 
     it('un resultado donde no tiene actividades no aparece', async () => {
-      await request(http()).post(`/api/proyectos/${ids.proyectoB}/resultados`).set(bearer('admin')).send({ codigo: 'R.1', descripcion: 'Sin actividades de Lucía' }).expect(201);
+      await request(http()).post(`/api/proyectos/${ids.proyectoB}/resultados`).set(bearer('admin')).send({ codigo: 'R.1', descripcion: 'Sin actividades de Lucía', objetivoEspecificoId: await objetivoDe(ds, ids.proyectoB) }).expect(201);
       // Lucía no está en B (403); Marco sí, y B no tiene actividades suyas: no recibe resultados vacíos
       const arbol = (await get('marco', `/proyectos/${ids.proyectoB}/marco-logico`).expect(200)).body;
       expect(arbol.resultados).toEqual([]);
@@ -202,9 +203,10 @@ describe('Visibilidad por rol (e2e)', () => {
     });
 
     it('"Mi trabajo" incluye las tareas de sus actividades y las que le delegaron', async () => {
-      // La fecha límite debe caer dentro del cronograma de la actividad (que quedó en el pasado)
+      // La fecha límite debe caer dentro del cronograma de la actividad (que quedó en el pasado).
+      // La técnica ya no planifica tareas: la crea el Administrador en la actividad de Lucía
       const [{ limite }] = await ds.query(`SELECT to_char(CURRENT_DATE - 10, 'YYYY-MM-DD') AS limite`);
-      await request(http()).post(`/api/proyectos/${ids.proyectoA}/actividades/${ids.actLucia}/tareas`).set(bearer('lucia')).send({ nombre: 'Tarea de Lucía', fechaLimite: limite }).expect(201);
+      await request(http()).post(`/api/proyectos/${ids.proyectoA}/actividades/${ids.actLucia}/tareas`).set(bearer('admin')).send({ nombre: 'Tarea de Lucía', fechaLimite: limite }).expect(201); // planifica el Administrador (e619ec8)
       const mio = (await get('lucia', '/seguimiento/mi-trabajo').expect(200)).body;
       const tareas = mio.tareas.filter((t: { proyectoCodigo: string }) => t.proyectoCodigo.startsWith(sufijo));
       expect(tareas.map((t: { nombre: string }) => t.nombre)).toEqual(['Tarea de Lucía']);

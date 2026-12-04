@@ -7,6 +7,7 @@ import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filt
 import { StorageAdapter } from '../src/infrastructure/storage/storage.adapter';
 import { hoyIso } from '../src/modules/marco-logico/utils/estado-efectivo';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 /** Almacenamiento en memoria: la prueba no necesita MinIO, pero comprueba qué se sube y qué se borra. */
 class AlmacenamientoEnMemoria extends StorageAdapter {
@@ -67,7 +68,7 @@ describe('Avances con evidencia (e2e, SGP-82)', () => {
     await admin('patch', `/proyectos/${ids.proyecto}/estado`, { estado: 'EN_EJECUCION' }).expect(200);
     for (const usuarioId of [ids.lucia, ids.marco]) await admin('post', `/proyectos/${ids.proyecto}/equipo`, { usuarioId }).expect(201);
     await admin('post', `/proyectos/${ids.proyecto}/supervisores`, { usuarioId: ids.supervisor }).expect(201);
-    ids.resultado = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto' }).expect(201)).body.id;
+    ids.resultado = (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: 'R.1', descripcion: 'Familias con huerto', objetivoEspecificoId: await objetivoDe(ds, ids.proyecto) }).expect(201)).body.id;
     ids.iov = (await admin('post', `/proyectos/${ids.proyecto}/resultados/${ids.resultado}/indicadores`, {
       codigo: 'I.O.V. 1.2', descripcion: 'Beneficiarios con huerto instalado', unidad: 'beneficiarios', meta: 130, fuenteVerificacion: 'Informe técnico', responsableId: ids.lucia,
     }).expect(201)).body.id;
@@ -108,10 +109,13 @@ describe('Avances con evidencia (e2e, SGP-82)', () => {
       expect(r.valorReportado).toBe(42);
     });
 
-    it('un avance de indicador necesita su valor; uno de actividad, no', async () => {
+    it('un avance de indicador necesita su valor; uno de actividad, el % que respalda la evidencia', async () => {
       await request(http()).post(`${base()}/avances`).set(bearer('lucia')).send({ iovId: ids.iov, fechaCorte: hoy }).expect(400);
-      const r = (await request(http()).post(`${base()}/avances`).set(bearer('lucia')).send({ actividadId: ids.actividad, fechaCorte: hoy }).expect(201)).body;
-      expect(r).toMatchObject({ estado: 'BORRADOR', valorReportado: null, objetivo: { tipo: 'ACTIVIDAD', codigo: 'A.1.1' } });
+      // No se admite avance de actividad sin respaldo (df2b2a1): pide el % y no más de 100
+      await request(http()).post(`${base()}/avances`).set(bearer('lucia')).send({ actividadId: ids.actividad, fechaCorte: hoy }).expect(400);
+      await request(http()).post(`${base()}/avances`).set(bearer('lucia')).send({ actividadId: ids.actividad, valorReportado: 120, fechaCorte: hoy }).expect(400);
+      const r = (await request(http()).post(`${base()}/avances`).set(bearer('lucia')).send({ actividadId: ids.actividad, valorReportado: 30, fechaCorte: hoy }).expect(201)).body;
+      expect(r).toMatchObject({ estado: 'BORRADOR', valorReportado: 30, objetivo: { tipo: 'ACTIVIDAD', codigo: 'A.1.1' } });
     });
 
     it('va a un indicador o a una actividad, nunca a los dos ni a ninguno', async () => {
@@ -135,7 +139,7 @@ describe('Avances con evidencia (e2e, SGP-82)', () => {
     });
 
     it('Marco sí registra los avances de su propia actividad', async () => {
-      await request(http()).post(`${base()}/avances`).set(bearer('marco')).send({ actividadId: ids.actividadMarco, fechaCorte: hoy }).expect(201);
+      await request(http()).post(`${base()}/avances`).set(bearer('marco')).send({ actividadId: ids.actividadMarco, valorReportado: 20, fechaCorte: hoy }).expect(201);
     });
 
     it('el Administrador y el Supervisor no registran avances: los revisan', async () => {
@@ -303,19 +307,25 @@ describe('Avances con evidencia (e2e, SGP-82)', () => {
       expect(despues.some((a) => a.id === segundo)).toBe(true);
     });
 
-    it('SGP-96: la bandeja es solo del Administrador', async () => {
-      await request(http()).get('/api/avances/revision').set(bearer('supervisor')).expect(403);
+    it('la bandeja es del Administrador y del Supervisor (solo sus proyectos); la técnica recibe 403', async () => {
+      const id = await enviado();
+      const delSupervisor = (await request(http()).get('/api/avances/revision').set(bearer('supervisor')).expect(200)).body as Array<{ id: string }>;
+      expect(delSupervisor.some((a) => a.id === id)).toBe(true);
       await request(http()).get('/api/avances/revision').set(bearer('lucia')).expect(403);
     });
 
-    it('CP-18: la técnica y el Supervisor no aprueban ni observan (403)', async () => {
+    it('CP-18: la técnica no aprueba ni observa (403)', async () => {
       const id = await enviado();
-      for (const quien of ['lucia', 'supervisor'] as const) {
-        await request(http()).patch(`${base()}/avances/${id}/aprobar`).set(bearer(quien)).expect(403);
-        await request(http()).patch(`${base()}/avances/${id}/observar`).set(bearer(quien)).send({ observacion: 'x' }).expect(403);
-      }
+      await request(http()).patch(`${base()}/avances/${id}/aprobar`).set(bearer('lucia')).expect(403);
+      await request(http()).patch(`${base()}/avances/${id}/observar`).set(bearer('lucia')).send({ observacion: 'x' }).expect(403);
       const sigue = (await request(http()).get(`${base()}/avances`).set(bearer('admin')).expect(200)).body.find((a: { id: string }) => a.id === id);
       expect(sigue.estado).toBe('ENVIADO');
+    });
+
+    it('el Supervisor del proyecto también revisa: observa un avance enviado', async () => {
+      const id = await enviado();
+      const r = (await request(http()).patch(`${base()}/avances/${id}/observar`).set(bearer('supervisor')).send({ observacion: 'Falta la lista firmada.' }).expect(200)).body;
+      expect(r.estado).toBe('OBSERVADO');
     });
   });
 
@@ -437,10 +447,10 @@ describe('Avances con evidencia (e2e, SGP-82)', () => {
       await anular(a.id, a.evidencia, { motivo: 'mal' }).expect(400);
     });
 
-    it('solo el Administrador anula: la técnica y el Supervisor reciben 403', async () => {
+    it('la técnica no anula (403); el Supervisor del proyecto sí puede', async () => {
       const a = await conEvidencia();
       await anular(a.id, a.evidencia, { motivo: 'No corresponde.' }, 'lucia').expect(403);
-      await anular(a.id, a.evidencia, { motivo: 'No corresponde.' }, 'supervisor').expect(403);
+      await anular(a.id, a.evidencia, { motivo: 'No corresponde.' }, 'supervisor').expect(200);
     });
 
     it('una evidencia anulada no se anula dos veces', async () => {

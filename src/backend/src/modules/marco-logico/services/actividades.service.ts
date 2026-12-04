@@ -186,7 +186,7 @@ export class ActividadesService {
     }
 
     const nTareas = await this.tareas.count({ where: { actividadId: a.id } });
-    let estado = dto.estado;
+    const estado = dto.estado;
     if (nTareas > 0 && estado === 'COMPLETADA') {
       throw new UnprocessableEntityException('Con tareas, completa cada una para llegar al 100 % de la actividad.');
     }

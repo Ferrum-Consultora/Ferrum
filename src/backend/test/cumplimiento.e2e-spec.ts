@@ -7,6 +7,7 @@ import { ProblemDetailsFilter } from '../src/common/filters/problem-details.filt
 import { StorageAdapter } from '../src/infrastructure/storage/storage.adapter';
 import { hoyIso } from '../src/modules/marco-logico/utils/estado-efectivo';
 import { borrarProyectosDePrueba } from './helpers/limpieza';
+import { objetivoDe } from './helpers/objetivo';
 
 /** Almacenamiento que no guarda nada: aquí solo importa el cálculo. */
 class AlmacenamientoNulo extends StorageAdapter {
@@ -82,7 +83,7 @@ describe('Cumplimiento automático (e2e, SGP-95)', () => {
     await admin('post', `/proyectos/${ids.proyecto}/equipo`, { usuarioId: ids.lucia }).expect(201);
 
     const resultado = async (cod: string, peso: number) =>
-      (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: cod, descripcion: `Resultado ${cod}`, peso }).expect(201)).body.id as string;
+      (await admin('post', `/proyectos/${ids.proyecto}/resultados`, { codigo: cod, descripcion: `Resultado ${cod}`, peso, objetivoEspecificoId: await objetivoDe(ds, ids.proyecto) }).expect(201)).body.id as string;
     const indicador = async (resultadoId: string, cod: string, meta: number, peso: number) =>
       (await admin('post', `/proyectos/${ids.proyecto}/resultados/${resultadoId}/indicadores`, {
         codigo: cod, descripcion: `Indicador ${cod}`, unidad: 'familias', meta, peso, fuenteVerificacion: 'Acta', responsableId: ids.lucia,

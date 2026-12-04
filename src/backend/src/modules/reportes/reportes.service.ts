@@ -8,23 +8,35 @@ import type { ArbolMarcoLogico } from '../marco-logico/types/marco-logico.types'
 import type { Proyecto } from '../proyectos/entities/proyecto.entity';
 import { ProyectosService } from '../proyectos/proyectos.service';
 
-// pdfmake 0.3: fuentes Roboto empaquetadas (CJS).
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const Roboto = require('pdfmake/fonts/Roboto') as {
-  Roboto: { normal: string; bold: string; italics: string; bolditalics: string };
-};
-
 /**
  * pdfmake se carga al generar el primer PDF, no al importar el módulo: depende de fontkit, que es ESM, y Jest no lo
  * puede cargar. Cargado al inicio, rompía todas las pruebas e2e aunque ninguna genere un PDF. En ejecución normal
  * (Node 22 o más) no cambia nada.
+ *
+ * Las fuentes Roboto se cargan desde pdfmake/build/vfs_fonts (los .ttf en base64, dentro de un .js) y no desde
+ * pdfmake/fonts/Roboto/*.ttf: en Vercel solo viajan los archivos que se cargan con require, y los .ttf sueltos no
+ * llegaban a la función, así que todo PDF fallaba con 500.
  */
 let motorPdf: typeof PdfMake | undefined;
 function pdfmake(): typeof PdfMake {
   if (!motorPdf) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    motorPdf = require('pdfmake') as typeof PdfMake;
-    motorPdf.addFonts(Roboto);
+    const motor = require('pdfmake') as typeof PdfMake;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const vfs = require('pdfmake/build/vfs_fonts') as Record<string, string>;
+    const fuente = (archivo: string) => Buffer.from(vfs[archivo]!, 'base64');
+    motor.setFonts({
+      Roboto: {
+        normal: fuente('Roboto-Regular.ttf'),
+        bold: fuente('Roboto-Medium.ttf'),
+        italics: fuente('Roboto-Italic.ttf'),
+        bolditalics: fuente('Roboto-MediumItalic.ttf'),
+      },
+    } as unknown as Parameters<typeof motor.setFonts>[0]);
+    // El reporte no carga imágenes ni archivos: ni del disco ni de internet
+    motor.setLocalAccessPolicy(() => false);
+    motor.setUrlAccessPolicy(() => false);
+    motorPdf = motor;
   }
   return motorPdf;
 }

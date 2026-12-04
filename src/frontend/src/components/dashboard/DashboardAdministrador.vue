@@ -54,8 +54,8 @@ const act = computed(() => resumen.value?.actividades);
 
   <template v-else-if="resumen && act">
     <section
-      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
-      aria-label="Indicadores de la cartera"
+      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      aria-label="Cartera de proyectos"
     >
       <TarjetaIndicador
         titulo="Proyectos"
@@ -78,6 +78,12 @@ const act = computed(() => resumen.value?.actividades);
         :valor="resumen.tecnicosActivos"
         data-test="kpi-tecnicos"
       />
+    </section>
+
+    <section
+      class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"
+      aria-label="Actividades de la cartera"
+    >
       <TarjetaIndicador
         titulo="Actividades totales"
         :valor="act.total"
@@ -100,7 +106,7 @@ const act = computed(() => resumen.value?.actividades);
         data-test="kpi-act-pendientes"
       />
       <TarjetaIndicador
-        titulo="Actividades retrasadas"
+        titulo="Retrasadas"
         :valor="act.retrasadas"
         :tono="act.retrasadas ? 'alerta' : 'normal'"
         data-test="kpi-retrasadas"

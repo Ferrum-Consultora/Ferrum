@@ -41,7 +41,7 @@ const atraso = (dias: number) => `${dias} ${dias === 1 ? 'día' : 'días'}`;
         >
           <td class="px-3 py-2">
             <RouterLink
-              :to="{ name: 'marco-logico-proyecto', params: { id: f.proyectoId } }"
+              :to="{ name: 'proyecto-trabajo', params: { id: f.proyectoId }, hash: `#actividad-${f.id}` }"
               class="group block"
             >
               <span class="text-xs font-semibold text-violet-800">{{ f.codigo }}</span>

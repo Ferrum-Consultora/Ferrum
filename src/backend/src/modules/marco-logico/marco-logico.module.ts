@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ObjetivoEspecifico } from '../objetivos-especificos/entities/objetivo-especifico.entity';
 import { Proyecto } from '../proyectos/entities/proyecto.entity';
 import { ProyectoEquipo } from '../proyectos/entities/proyecto-equipo.entity';
 import { ProyectoSupervisor } from '../proyectos/entities/proyecto-supervisor.entity';
@@ -20,7 +21,7 @@ import { SeguimientoService } from './services/seguimiento.service';
 import { TareasService } from './services/tareas.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Proyecto, ProyectoEquipo, ProyectoSupervisor, Resultado, Iov, Actividad, ActividadSesion, Tarea])],
+  imports: [TypeOrmModule.forFeature([Proyecto, ProyectoEquipo, ProyectoSupervisor, ObjetivoEspecifico, Resultado, Iov, Actividad, ActividadSesion, Tarea])],
   controllers: [MarcoLogicoController, ActividadesController, TareasController, SeguimientoController],
   providers: [MarcoLogicoService, ActividadesService, TareasService, SeguimientoService, ProcesoRetrasosService, CumplimientoService],
   // MarcoLogicoService lo usan los reportes; la revisión de retrasos también la lanza la tarea programada

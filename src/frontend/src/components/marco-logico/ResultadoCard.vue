@@ -126,21 +126,23 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
         <div class="w-48 shrink-0 space-y-2">
           <div data-test="cumplimiento-resultado">
             <p class="mb-1 flex justify-between text-xs text-slate-500">
-              <span>Cumplimiento</span><span class="font-semibold tabular-nums text-slate-800">{{ Math.round(cumplimiento) }}%</span>
+              <span title="Según indicadores con avances aprobados">Cumplimiento (indicadores)</span>
+              <span class="font-semibold tabular-nums text-slate-800">{{ Math.round(cumplimiento) }}%</span>
             </p>
             <BarraAvance
               :pct="cumplimiento"
               :tono="tono(cumplimiento)"
-              :etiqueta="`Cumplimiento de ${resultado.codigo}`"
+              :etiqueta="`Cumplimiento de indicadores de ${resultado.codigo}`"
             />
           </div>
           <div>
             <p class="mb-1 flex justify-between text-xs text-slate-500">
-              <span>Actividades</span><span class="font-medium tabular-nums text-slate-700">{{ Math.round(avance) }}%</span>
+              <span title="Promedio del avance operativo de las actividades">Avance de trabajo</span>
+              <span class="font-medium tabular-nums text-slate-700">{{ Math.round(avance) }}%</span>
             </p>
             <BarraAvance
               :pct="avance"
-              :etiqueta="`Avance de las actividades de ${resultado.codigo}`"
+              :etiqueta="`Avance de trabajo de ${resultado.codigo}`"
             />
           </div>
           <p
@@ -158,7 +160,7 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
     <div class="mt-5">
       <div class="mb-2 flex items-center justify-between">
         <h3 class="text-sm font-semibold text-slate-700">
-          Indicadores (I.O.V.)
+          Indicadores
         </h3>
         <Button
           v-if="puedeEditar"
@@ -245,7 +247,7 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
               <td class="px-3 py-2 text-right">
                 <div class="flex flex-col items-end gap-1">
                   <Button
-                    :label="puedeRegistrar(i.responsableId) ? 'Registrar avance' : 'Avances'"
+                    :label="puedeRegistrar(i.responsableId) ? 'Reportar con evidencia' : 'Ver reportes'"
                     :icon="puedeRegistrar(i.responsableId) ? 'pi pi-upload' : 'pi pi-folder-open'"
                     size="small"
                     :severity="puedeRegistrar(i.responsableId) ? undefined : 'secondary'"
@@ -355,7 +357,7 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
       :objetivo="objetivoAvances"
       :puede-registrar="registraAvances"
       :inicio-proyecto="inicioProyecto"
-      :puede-revisar="esAdministrador && !proyectoCerrado"
+      :puede-revisar="!proyectoCerrado && (esAdministrador || !esTecnico)"
       @revisado="emit('cambio')"
     />
     <HistorialDialog

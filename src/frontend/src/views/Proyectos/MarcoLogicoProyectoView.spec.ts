@@ -41,7 +41,7 @@ function arbol(estado = 'EN_EJECUCION'): ArbolMarcoLogico {
     proyecto: { id: 'p-1', codigo: 'PRY-AGRO-2026', nombre: 'Producción agroecológica', estado, fechaInicio: '2026-09-01', fechaFin: '2027-03-31', cumplimientoPct: 42.5 },
     resultados: [
       {
-        id: 'r-1', proyectoId: 'p-1', codigo: 'R.1', descripcion: 'Implementados sistemas de producción agroecológica', peso: 0, cumplimientoPct: 0,
+        id: 'r-1', proyectoId: 'p-1', codigo: 'R.1', descripcion: 'Implementados sistemas de producción agroecológica', peso: 0, cumplimientoPct: 0, objetivoEspecificoId: null,
         indicadores: [
           {
             id: 'i-1', resultadoId: 'r-1', codigo: 'I.O.V. 1.1', descripcion: 'El 80 % de los cultivos se han caracterizado', unidad: '%',
@@ -113,7 +113,7 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
   it('muestra el resultado con sus indicadores y actividades', async () => {
     const wrapper = await montar();
 
-    expect(wrapper.get('[data-test="titulo"]').text()).toBe('Producción agroecológica');
+    expect(wrapper.get('[data-test="titulo"]').text()).toBe('Plan del proyecto');
     expect(wrapper.get('[data-test="resultado-R.1"]').text()).toContain('Implementados sistemas de producción');
     const iov = wrapper.get('[data-test="iov-I.O.V. 1.1"]').text();
     expect(iov).toContain('El 80 % de los cultivos');
@@ -222,16 +222,16 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
     expect(api.cambiarEstadoTarea).toHaveBeenCalledWith('p-1', 'delegada', 'COMPLETADA');
   });
 
-  it('SGP-82: el técnico responsable ve "Registrar avance" en su actividad; en la ajena, solo "Avances"', async () => {
+  it('SGP-82: el técnico responsable ve "Reportar con evidencia" en su actividad; en la ajena, solo consulta', async () => {
     const wrapper = await montar('tecnico');
-    expect(wrapper.get('[data-test="actividad-A.1.1"] [data-test="ver-avances"]').text()).toContain('Registrar avance');
-    expect(wrapper.get('[data-test="actividad-A.1.3"] [data-test="ver-avances"]').text()).toBe('Avances');
+    expect(wrapper.get('[data-test="actividad-A.1.1"] [data-test="ver-avances"]').text()).toContain('Reportar con evidencia');
+    expect(wrapper.get('[data-test="actividad-A.1.3"] [data-test="ver-avances"]').text()).toBe('Ver reportes');
   });
 
   it('SGP-82: el Administrador y el Supervisor revisan avances pero no los registran', async () => {
     for (const rol of ['administrador', 'supervisor'] as const) {
       const wrapper = await montar(rol);
-      for (const b of wrapper.findAll('[data-test="ver-avances"], [data-test="ver-avances-iov"]')) expect(b.text()).toBe('Avances');
+      for (const b of wrapper.findAll('[data-test="ver-avances"], [data-test="ver-avances-iov"]')) expect(b.text()).toBe('Ver reportes');
     }
   });
 

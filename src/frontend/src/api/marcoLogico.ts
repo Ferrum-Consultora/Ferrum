@@ -68,6 +68,7 @@ export interface Indicador {
 export interface Resultado {
   id: string;
   proyectoId: string;
+  objetivoEspecificoId: string | null;
   codigo: string;
   descripcion: string;
   peso: number;
@@ -95,6 +96,7 @@ export interface ArbolMarcoLogico {
 export interface NuevoResultado {
   codigo: string;
   descripcion: string;
+  objetivoEspecificoId?: string | null;
 }
 
 export interface NuevoIndicador {

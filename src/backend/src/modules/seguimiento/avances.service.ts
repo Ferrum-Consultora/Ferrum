@@ -78,15 +78,21 @@ export class AvancesService {
   }
 
   /**
-   * SGP-96: bandeja del Administrador. Los avances enviados de todos los proyectos abiertos,
-   * del más antiguo al más reciente, para revisarlos en orden de llegada.
+   * Bandeja de revisión: Administrador ve toda la cartera; Supervisor, solo proyectos que supervisa.
+   * Avances enviados de proyectos abiertos, del más antiguo al más reciente.
    */
-  async bandeja(): Promise<AvanceVista[]> {
-    return this.consultar(
-      [`a.estado = 'ENVIADO'`, 'p.deleted_at IS NULL', `p.estado <> 'CERRADO'`],
-      [],
-      'a.enviado_at ASC NULLS LAST, a.created_at ASC',
-    );
+  async bandeja(usuario: UsuarioAutenticado): Promise<AvanceVista[]> {
+    const condiciones = [`a.estado = 'ENVIADO'`, 'p.deleted_at IS NULL', `p.estado <> 'CERRADO'`];
+    const params: unknown[] = [];
+    if (usuario.rol === RolUsuario.SUPERVISOR) {
+      params.push(usuario.id);
+      condiciones.push(
+        `EXISTS (SELECT 1 FROM proyecto_supervisores ps
+                  WHERE ps.proyecto_id = p.id AND ps.usuario_id = $${params.length}
+                    AND ps.retirado_at IS NULL)`,
+      );
+    }
+    return this.consultar(condiciones, params, 'a.enviado_at ASC NULLS LAST, a.created_at ASC');
   }
 
   /**

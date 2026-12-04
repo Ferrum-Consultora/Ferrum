@@ -33,6 +33,7 @@ import SupervisoresProyecto from '@/components/proyectos/SupervisoresProyecto.vu
 import PresupuestoProyecto from './PresupuestoProyecto.vue';
 
 const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ 'proyecto-actualizado': [Proyecto] }>();
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -94,6 +95,7 @@ async function cargar(silencioso = false) {
   noEncontrado.value = false;
   try {
     proyecto.value = await obtenerProyecto(props.id);
+    if (proyecto.value) emit('proyecto-actualizado', proyecto.value);
     await cargarEquipo();
   } catch (e) {
     if (isAxiosError(e) && e.response?.status === 404) {
@@ -220,6 +222,7 @@ async function cambiarEstado(nuevo: EstadoProyecto) {
   guardando.value = true;
   try {
     proyecto.value = await actualizarEstado(props.id, nuevo);
+    emit('proyecto-actualizado', proyecto.value);
     toast.add({
       severity: 'success',
       summary: 'Estado actualizado',
@@ -227,7 +230,7 @@ async function cambiarEstado(nuevo: EstadoProyecto) {
       life: 4000,
     });
   } catch (e) {
-    // CP-03: transición rechazada por el backend (RN-09)
+    // Transición rechazada por el backend (proyecto cerrado u otra no permitida)
     if (isAxiosError(e) && e.response?.status === 422) {
       toast.add({
         severity: 'error',
@@ -287,32 +290,15 @@ watch(() => props.id, () => cargar(), { immediate: true });
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl space-y-6">
-    <RouterLink
-      :to="{ name: 'proyectos' }"
-      class="inline-flex items-center gap-2 text-sm text-slate-500 transition-colors hover:text-slate-800"
-    >
-      <i class="pi pi-arrow-left text-xs" />
-      Volver a proyectos
-    </RouterLink>
-
+  <div class="space-y-6">
     <section
       v-if="cargando"
       class="space-y-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-900/5"
       aria-busy="true"
     >
-      <Skeleton
-        width="8rem"
-        height="0.875rem"
-      />
-      <Skeleton
-        width="60%"
-        height="2rem"
-      />
-      <Skeleton
-        width="100%"
-        height="2.75rem"
-      />
+      <Skeleton width="8rem" height="0.875rem" />
+      <Skeleton width="60%" height="2rem" />
+      <Skeleton width="100%" height="2.75rem" />
     </section>
 
     <section
@@ -321,12 +307,8 @@ watch(() => props.id, () => cargar(), { immediate: true });
       data-test="no-encontrado"
     >
       <i class="pi pi-search text-3xl text-slate-300" />
-      <h1 class="mt-3 text-lg font-semibold text-slate-800">
-        Proyecto no encontrado
-      </h1>
-      <p class="mt-1 text-sm text-slate-500">
-        El proyecto solicitado no existe o fue eliminado.
-      </p>
+      <h1 class="mt-3 text-lg font-semibold text-slate-800">Proyecto no encontrado</h1>
+      <p class="mt-1 text-sm text-slate-500">El proyecto solicitado no existe o fue eliminado.</p>
     </section>
 
     <template v-else-if="proyecto && estadoActual">
@@ -336,62 +318,44 @@ watch(() => props.id, () => cargar(), { immediate: true });
           cerrado ? 'bg-slate-50' : 'bg-white',
         ]"
       >
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">
-          {{ proyecto.codigo }}
-        </p>
-        <div class="mt-1 flex flex-wrap items-center gap-3">
-          <h1 class="text-2xl font-semibold text-slate-800">
-            {{ proyecto.nombre }}
-          </h1>
-          <Tag
-            :value="estadoActual.label"
-            :icon="estadoActual.icono"
-            :class="estadoActual.clases"
-            rounded
-            data-test="tag-estado"
-          />
-        </div>
-        <p
-          v-if="proyecto.descripcion"
-          class="mt-2 text-sm text-slate-500"
-        >
-          {{ proyecto.descripcion }}
-        </p>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <RouterLink
-            v-slot="{ navigate }"
-            :to="{ name: 'marco-logico-proyecto', params: { id: proyecto.id } }"
-            custom
-          >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-800">Resumen</h2>
+            <p
+              v-if="proyecto.descripcion"
+              class="mt-1 text-sm text-slate-500"
+            >
+              {{ proyecto.descripcion }}
+            </p>
+            <Tag
+              :value="estadoActual.label"
+              :icon="estadoActual.icono"
+              :class="[estadoActual.clases, 'mt-2']"
+              rounded
+              data-test="tag-estado"
+            />
+          </div>
+          <div class="flex flex-wrap gap-2">
             <Button
-              label="Ver marco lógico"
-              icon="pi pi-sitemap"
+              v-if="!soloLectura"
+              label="Editar datos"
+              icon="pi pi-pencil"
               size="small"
               severity="secondary"
-              outlined
-              data-test="ver-marco-logico"
-              @click="navigate"
+              data-test="editar-proyecto"
+              @click="dialogoEditar = true"
             />
-          </RouterLink>
-          <Button
-            v-if="!soloLectura"
-            label="Editar datos"
-            icon="pi pi-pencil"
-            size="small"
-            severity="secondary"
-            data-test="editar-proyecto"
-            @click="dialogoEditar = true"
-          />
-          <Button
-            v-if="!soloLectura"
-            label="Eliminar"
-            icon="pi pi-trash"
-            size="small"
-            severity="danger"
-            outlined
-            data-test="eliminar-proyecto"
-            @click="solicitarEliminar"
-          />
+            <Button
+              v-if="!soloLectura"
+              label="Eliminar"
+              icon="pi pi-trash"
+              size="small"
+              severity="danger"
+              outlined
+              data-test="eliminar-proyecto"
+              @click="solicitarEliminar"
+            />
+          </div>
         </div>
 
         <div class="mt-6 border-t border-slate-100 pt-5">
@@ -440,7 +404,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
                 Proyecto cerrado · Solo lectura
               </p>
               <p class="mt-0.5 text-slate-500">
-                Un proyecto cerrado no puede cambiar de estado (RN-09).
+                Un proyecto cerrado no puede volver a abrirse ni cambiar de estado.
               </p>
             </div>
           </div>
@@ -483,7 +447,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
       <PresupuestoProyecto
         :proyecto="proyecto"
         :editable="!soloLectura"
-        @actualizado="proyecto = $event"
+        @actualizado="(p) => { proyecto = p; emit('proyecto-actualizado', p); }"
       />
 
       <section
@@ -600,7 +564,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
         v-if="proyecto"
         v-model:visible="dialogoEditar"
         :proyecto="proyecto"
-        @guardado="(p) => { proyecto = p; toast.add({ severity: 'success', summary: 'Proyecto actualizado', detail: 'Se guardaron los cambios.', life: 4000 }); }"
+        @guardado="(p) => { proyecto = p; emit('proyecto-actualizado', p); toast.add({ severity: 'success', summary: 'Proyecto actualizado', detail: 'Se guardaron los cambios.', life: 4000 }); }"
       />
     </template>
   </div>

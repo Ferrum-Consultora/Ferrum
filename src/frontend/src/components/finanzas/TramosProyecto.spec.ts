@@ -61,7 +61,7 @@ describe('TramosProyecto (SGP-84)', () => {
   it('el tramo 3, aunque cumpla, avisa que espera al 2', async () => {
     const w = await montar();
     expect(w.find('[data-test="tramo-2"] [data-test="espera"]').exists()).toBe(false);
-    expect(w.get('[data-test="tramo-3"] [data-test="espera"]').text()).toContain('Espera al tramo 2');
+    expect(w.get('[data-test="tramo-3"] [data-test="espera"]').text()).toContain('Espera a la cuota 2');
   });
 
   it('solo los pendientes se editan o eliminan', async () => {

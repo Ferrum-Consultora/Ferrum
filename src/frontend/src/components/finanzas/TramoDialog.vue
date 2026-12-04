@@ -47,7 +47,7 @@ const porcentaje = computed({
 
 const TIPOS = [
   { value: 'RESULTADO', label: 'Un resultado' },
-  { value: 'IOV', label: 'Un indicador (I.O.V.)' },
+  { value: 'IOV', label: 'Un indicador' },
   { value: 'PROYECTO', label: 'El proyecto completo' },
 ];
 const opciones = (tipo: TipoCondicion) =>
@@ -71,7 +71,7 @@ function agregarCondicion() {
 
 function validar(): CondicionNueva[] | null {
   const e: Record<string, string> = {};
-  if (form.monto === null || form.monto <= 0) e.monto = 'Indica el monto del tramo.';
+  if (form.monto === null || form.monto <= 0) e.monto = 'Indica el monto de la cuota.';
   else if (form.monto > maximo.value + 0.001) e.monto = `Supera lo que queda del presupuesto: ${formatoMonto(maximo.value)}.`;
   if (form.fechaPrevista && (form.fechaPrevista < props.periodo.inicio || form.fechaPrevista > props.periodo.fin)) {
     e.fecha = 'La fecha prevista debe caer dentro del proyecto.';
@@ -110,13 +110,13 @@ async function guardar() {
     emit('guardado', t);
     toast.add({
       severity: 'success',
-      summary: props.tramo ? `Tramo ${t.numero} actualizado` : `Tramo ${t.numero} creado`,
+      summary: props.tramo ? `Cuota ${t.numero} actualizada` : `Cuota ${t.numero} creada`,
       detail: t.estado === 'HABILITADO' ? 'Ya cumple sus condiciones: quedó habilitado.' : 'Queda pendiente hasta que se cumplan sus condiciones.',
       life: 5000,
     });
     visible.value = false;
   } catch (e) {
-    toast.add({ severity: 'error', summary: 'No se pudo guardar el tramo', detail: mensajeDeError(e), life: 7000 });
+    toast.add({ severity: 'error', summary: 'No se pudo guardar la cuota', detail: mensajeDeError(e), life: 7000 });
   } finally {
     guardando.value = false;
   }
@@ -127,7 +127,7 @@ async function guardar() {
   <Dialog
     v-model:visible="visible"
     modal
-    :header="tramo ? `Editar tramo ${tramo.numero}` : 'Nuevo tramo de desembolso'"
+    :header="tramo ? `Editar cuota ${tramo.numero}` : 'Nueva cuota de desembolso'"
     class="w-full max-w-2xl"
     :breakpoints="{ '640px': '100vw' }"
   >
@@ -178,7 +178,7 @@ async function guardar() {
         </div>
       </div>
       <p class="-mt-2 text-xs text-slate-500">
-        Presupuesto {{ formatoMonto(presupuesto) }} · disponible para este tramo {{ formatoMonto(maximo) }}
+        Presupuesto {{ formatoMonto(presupuesto) }} · disponible para esta cuota {{ formatoMonto(maximo) }}
       </p>
       <Message
         v-if="errores.monto"
@@ -232,7 +232,7 @@ async function guardar() {
           Condiciones de liberación
         </legend>
         <p class="text-xs text-slate-500">
-          El tramo se habilita solo cuando se cumplen <strong>todas</strong> y los tramos anteriores ya están habilitados.
+          La cuota se habilita solo cuando se cumplen <strong>todas</strong> y las cuotas anteriores ya están habilitadas.
           Cuenta el cumplimiento de los avances aprobados.
         </p>
         <p
@@ -240,7 +240,7 @@ async function guardar() {
           class="rounded bg-slate-50 px-3 py-2 text-xs text-slate-600"
           data-test="sin-condiciones"
         >
-          Sin condiciones: se habilita apenas lo permitan los tramos anteriores (por ejemplo, el anticipo).
+          Sin condiciones: se habilita apenas lo permitan las cuotas anteriores (por ejemplo, el anticipo).
         </p>
         <div
           v-for="(c, i) in form.condiciones"
@@ -320,7 +320,7 @@ async function guardar() {
         />
         <Button
           type="submit"
-          :label="tramo ? 'Guardar cambios' : 'Crear tramo'"
+          :label="tramo ? 'Guardar cambios' : 'Crear cuota'"
           icon="pi pi-check"
           :loading="guardando"
           data-test="guardar-tramo"

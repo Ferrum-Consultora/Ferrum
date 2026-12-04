@@ -38,7 +38,7 @@ async function cargar() {
     datos.value = t;
     arbol.value = a;
   } catch (e) {
-    error.value = mensajeDeError(e, 'No se pudieron cargar los tramos.');
+    error.value = mensajeDeError(e, 'No se pudieron cargar las cuotas de desembolso.');
   } finally {
     cargando.value = false;
   }
@@ -71,8 +71,8 @@ function editar(t: Tramo) {
 }
 function pedirEliminar(t: Tramo) {
   confirm.require({
-    header: `Eliminar tramo ${t.numero}`,
-    message: `Se elimina el tramo de ${formatoMonto(t.monto)} con sus condiciones. ¿Continuar?`,
+    header: `Eliminar cuota ${t.numero}`,
+    message: `Se elimina la cuota de ${formatoMonto(t.monto)} con sus condiciones. ¿Continuar?`,
     icon: 'pi pi-trash',
     rejectLabel: 'Cancelar',
     acceptLabel: 'Eliminar',
@@ -81,7 +81,7 @@ function pedirEliminar(t: Tramo) {
       borrando.value = t.id;
       try {
         await eliminarTramo(props.proyectoId, t.id);
-        toast.add({ severity: 'success', summary: `Tramo ${t.numero} eliminado`, life: 4000 });
+        toast.add({ severity: 'success', summary: `Cuota ${t.numero} eliminada`, life: 4000 });
         await cargar();
       } catch (e) {
         toast.add({ severity: 'error', summary: 'No se pudo eliminar', detail: mensajeDeError(e), life: 7000 });
@@ -116,20 +116,20 @@ defineExpose({ cargar });
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 class="font-semibold text-slate-800">
-              Tramos de desembolso
+              Cuotas de desembolso
             </h2>
             <p class="mt-0.5 max-w-xl text-sm text-slate-500">
-              El financiador entrega el presupuesto por tramos. Cada tramo se habilita solo, en orden, cuando el cumplimiento
+              El financiador entrega el presupuesto por cuotas. Cada cuota se habilita solo, en orden, cuando el cumplimiento
               de los avances aprobados llega a sus condiciones.
             </p>
           </div>
           <Button
             v-if="editable && presupuesto > 0"
-            label="Nuevo tramo"
+            label="Nueva cuota"
             icon="pi pi-plus"
             size="small"
             :disabled="Number(datos.sinAsignar) <= 0"
-            :title="Number(datos.sinAsignar) <= 0 ? 'Todo el presupuesto ya está repartido en tramos' : undefined"
+            :title="Number(datos.sinAsignar) <= 0 ? 'Todo el presupuesto ya está repartido en cuotas' : undefined"
             data-test="nuevo-tramo"
             @click="nuevo"
           />
@@ -141,7 +141,7 @@ defineExpose({ cargar });
           class="mt-4"
           data-test="sin-presupuesto"
         >
-          El proyecto aún no tiene presupuesto. Regístralo en el detalle del proyecto para repartirlo en tramos.
+          El proyecto aún no tiene presupuesto. Regístralo en el detalle del proyecto para repartirlo en cuotas.
         </Message>
         <dl
           v-else
@@ -158,7 +158,7 @@ defineExpose({ cargar });
           </div>
           <div class="rounded-lg bg-slate-50 p-3">
             <dt class="text-xs text-slate-500">
-              Asignado en tramos
+              Asignado en cuotas
             </dt>
             <dd class="text-lg font-semibold tabular-nums text-slate-800">
               {{ formatoMonto(datos.asignado) }}
@@ -193,7 +193,7 @@ defineExpose({ cargar });
         class="rounded-xl bg-white p-8 text-center text-sm text-slate-500 shadow-sm ring-1 ring-slate-900/5"
         data-test="sin-tramos"
       >
-        Todavía no hay tramos. {{ editable ? 'Define el primero, por ejemplo el anticipo sin condiciones.' : '' }}
+        Todavía no hay cuotas. {{ editable ? 'Define la primera, por ejemplo el anticipo sin condiciones.' : '' }}
       </p>
 
       <ol class="space-y-3">
@@ -206,7 +206,7 @@ defineExpose({ cargar });
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p class="text-xs font-medium uppercase tracking-wide text-slate-400">
-                Tramo {{ t.numero }}
+                Cuota {{ t.numero }}
               </p>
               <p class="text-xl font-semibold tabular-nums text-slate-800">
                 {{ formatoMonto(t.monto) }}
@@ -246,7 +246,7 @@ defineExpose({ cargar });
                   text
                   rounded
                   size="small"
-                  :aria-label="`Editar tramo ${t.numero}`"
+                  :aria-label="`Editar cuota ${t.numero}`"
                   data-test="editar-tramo"
                   @click="editar(t)"
                 />
@@ -257,7 +257,7 @@ defineExpose({ cargar });
                   rounded
                   size="small"
                   :loading="borrando === t.id"
-                  :aria-label="`Eliminar tramo ${t.numero}`"
+                  :aria-label="`Eliminar cuota ${t.numero}`"
                   data-test="eliminar-tramo"
                   @click="pedirEliminar(t)"
                 />
@@ -289,7 +289,7 @@ defineExpose({ cargar });
               v-if="!t.condiciones.length"
               class="text-sm text-slate-500"
             >
-              Sin condiciones: se habilita apenas lo permiten los tramos anteriores.
+              Sin condiciones: se habilita apenas lo permiten las cuotas anteriores.
             </p>
             <ul
               v-else
@@ -334,7 +334,7 @@ defineExpose({ cargar });
               class="mt-2 text-xs text-amber-700"
               data-test="espera"
             >
-              Espera al tramo {{ primerPendiente }}: los tramos se habilitan en orden.
+              Espera a la cuota {{ primerPendiente }}: las cuotas se habilitan en orden.
             </p>
           </div>
         </li>

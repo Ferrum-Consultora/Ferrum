@@ -43,7 +43,7 @@ async function guardar() {
   const t = props.tramo!;
   const e: Record<string, string> = {};
   if (form.monto === null || form.monto <= 0) e.monto = 'Indica el monto recibido.';
-  else if (form.monto > Number(t.monto)) e.monto = `No puede superar el monto del tramo (${formatoMonto(t.monto)}).`;
+  else if (form.monto > Number(t.monto)) e.monto = `No puede superar el monto de la cuota (${formatoMonto(t.monto)}).`;
   if (!form.fecha) e.fecha = 'Indica la fecha en que llegó el dinero.';
   else if (form.fecha > hoyBolivia()) e.fecha = 'La fecha no puede ser futura.';
   else if (form.fecha < props.inicioProyecto) e.fecha = 'La fecha no puede ser anterior al inicio del proyecto.';
@@ -59,7 +59,7 @@ async function guardar() {
   try {
     const f = await registrarDesembolso(props.proyectoId, t.id, { fecha: form.fecha, monto: form.monto!.toFixed(2) }, form.archivo!);
     emit('registrado', f);
-    toast.add({ severity: 'success', summary: `Desembolso del tramo ${t.numero} registrado`, detail: 'El saldo disponible se actualizó.', life: 5000 });
+    toast.add({ severity: 'success', summary: `Desembolso de la cuota ${t.numero} registrado`, detail: 'El saldo disponible se actualizó.', life: 5000 });
     visible.value = false;
   } catch (err) {
     toast.add({ severity: 'error', summary: 'No se pudo registrar el desembolso', detail: mensajeDeError(err), life: 7000 });
@@ -73,7 +73,7 @@ async function guardar() {
   <Dialog
     v-model:visible="visible"
     modal
-    :header="tramo ? `Registrar desembolso · tramo ${tramo.numero}` : 'Registrar desembolso'"
+    :header="tramo ? `Registrar desembolso · cuota ${tramo.numero}` : 'Registrar desembolso'"
     class="w-full max-w-lg"
     :breakpoints="{ '640px': '100vw' }"
   >
@@ -104,7 +104,7 @@ async function guardar() {
             :invalid="!!errores.monto"
             fluid
           />
-          <small class="text-xs text-slate-500">Monto del tramo: {{ formatoMonto(tramo.monto) }}</small>
+          <small class="text-xs text-slate-500">Monto de la cuota: {{ formatoMonto(tramo.monto) }}</small>
         </div>
         <div>
           <label

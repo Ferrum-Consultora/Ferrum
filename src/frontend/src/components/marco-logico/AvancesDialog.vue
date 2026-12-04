@@ -81,6 +81,15 @@ const errorServidor = ref<string | null>(null);
 const guardando = ref(false);
 /** Si hay id, el formulario superior edita ese borrador/observado en lugar de crear. */
 const editandoId = ref<string | null>(null);
+/** Wizard guiado al registrar: 1 datos → 2 evidencia → 3 enviar. */
+const pasoWizard = ref<1 | 2 | 3>(1);
+const wizardAvanceId = ref<string | null>(null);
+
+const PASOS_WIZARD = [
+  { n: 1 as const, label: 'Datos' },
+  { n: 2 as const, label: 'Evidencia' },
+  { n: 3 as const, label: 'Enviar' },
+];
 
 const ESTADOS: Record<EstadoAvance, { label: string; clases: string; icono: string }> = {
   BORRADOR: { label: 'Borrador', icono: 'pi pi-pencil', clases: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/20' },
@@ -115,10 +124,16 @@ async function cargar() {
   }
 }
 
+function reiniciarWizard() {
+  pasoWizard.value = 1;
+  wizardAvanceId.value = null;
+}
+
 watch(visible, (abierto) => {
   if (!abierto) return;
   Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
   editandoId.value = null;
+  reiniciarWizard();
   enviado.value = false;
   errorServidor.value = null;
   avances.value = [];
@@ -127,6 +142,7 @@ watch(visible, (abierto) => {
 
 function comenzarEdicion(a: Avance) {
   editandoId.value = a.id;
+  reiniciarWizard();
   form.valor = a.valorReportado;
   form.fechaCorte = a.fechaCorte.slice(0, 10);
   form.descripcion = a.descripcion ?? '';
@@ -165,7 +181,9 @@ async function registrar() {
       avances.value = [nuevo, ...avances.value];
       Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
       enviado.value = false;
-      toast.add({ severity: 'success', summary: 'Avance guardado como borrador', detail: 'Adjunta su evidencia y envíalo a revisión.', life: 5000 });
+      wizardAvanceId.value = nuevo.id;
+      pasoWizard.value = 2;
+      toast.add({ severity: 'success', summary: 'Paso 1 listo', detail: 'Ahora adjunta al menos una evidencia.', life: 5000 });
     }
   } catch (e) {
     errorServidor.value = mensajeDeError(e, 'No se pudo guardar el avance.');
@@ -194,6 +212,7 @@ async function adjuntar(a: Avance, evento: Event) {
       const evidencia = await subirEvidencia(props.proyectoId, a.id, archivo);
       const actual = avances.value.find((x) => x.id === a.id)!;
       actualizar({ ...actual, evidencias: [...actual.evidencias, evidencia] });
+      if (wizardAvanceId.value === a.id && pasoWizard.value === 2) pasoWizard.value = 3;
     } catch (e) {
       toast.add({ severity: 'error', summary: `No se pudo subir "${archivo.name}"`, detail: mensajeDeError(e), life: 7000 });
     } finally {
@@ -247,7 +266,8 @@ async function enviarARevision(a: Avance) {
   trabajando.value = a.id;
   try {
     actualizar(await enviarAvance(props.proyectoId, a.id));
-    toast.add({ severity: 'success', summary: 'Avance enviado a revisión', detail: 'El Administrador lo revisará.', life: 5000 });
+    if (wizardAvanceId.value === a.id) reiniciarWizard();
+    toast.add({ severity: 'success', summary: 'Avance enviado a revisión', detail: 'Quedará en la bandeja de revisión.', life: 5000 });
   } catch (e) {
     toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: mensajeDeError(e), life: 7000 });
   } finally {
@@ -305,16 +325,51 @@ const valorTexto = (a: Avance) =>
       {{ objetivo.nombre }}
     </p>
 
+    <!-- Wizard: Datos → Evidencia → Enviar -->
+    <ol
+      v-if="puedeRegistrar && !editandoId"
+      class="mb-4 flex gap-1"
+      data-test="wizard-pasos"
+      aria-label="Pasos para reportar con evidencia"
+    >
+      <li
+        v-for="p in PASOS_WIZARD"
+        :key="p.n"
+        :class="[
+          'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium',
+          pasoWizard === p.n ? 'bg-violet-600 text-white' : pasoWizard > p.n ? 'bg-violet-100 text-violet-800' : 'bg-slate-100 text-slate-500',
+        ]"
+        :aria-current="pasoWizard === p.n ? 'step' : undefined"
+      >
+        <span class="tabular-nums">{{ p.n }}</span>
+        <span>{{ p.label }}</span>
+      </li>
+    </ol>
+    <p
+      v-if="puedeRegistrar && !editandoId && pasoWizard === 2"
+      class="mb-3 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-800"
+      data-test="wizard-ayuda"
+    >
+      Paso 2: adjunta al menos un archivo al borrador destacado abajo.
+    </p>
+    <p
+      v-else-if="puedeRegistrar && !editandoId && pasoWizard === 3"
+      class="mb-3 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+      data-test="wizard-ayuda"
+    >
+      Paso 3: revisa y pulsa «Enviar a revisión».
+    </p>
+
     <!-- Registrar un avance nuevo -->
     <form
-      v-if="puedeRegistrar"
+      v-if="puedeRegistrar && (editandoId || pasoWizard === 1)"
       class="mb-5 rounded-lg border border-violet-200 bg-violet-50/40 p-4"
       novalidate
       data-test="form-avance"
       @submit.prevent="registrar"
     >
       <h3 class="mb-3 text-sm font-semibold text-slate-700">
-        {{ editandoId ? 'Editar avance' : 'Registrar avance' }}
+        {{ editandoId ? 'Editar avance' : 'Paso 1 · Datos del avance' }}
       </h3>
       <Message
         v-if="errorServidor"
@@ -449,7 +504,10 @@ const valorTexto = (a: Avance) =>
       <li
         v-for="a in avances"
         :key="a.id"
-        class="rounded-lg border border-slate-200 p-4"
+        :class="[
+          'rounded-lg border p-4',
+          wizardAvanceId === a.id ? 'border-violet-400 ring-2 ring-violet-200' : 'border-slate-200',
+        ]"
         data-test="avance"
       >
         <div class="flex flex-wrap items-start justify-between gap-2">

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import { ObjetivoEspecifico } from '../../objetivos-especificos/entities/objetivo-especifico.entity';
 import { ProyectoEquipo } from '../../proyectos/entities/proyecto-equipo.entity';
 import { RolUsuario } from '../../proyectos/entities/usuario.entity';
 import type { UsuarioAutenticado } from '../../auth/types/auth.types';
@@ -18,7 +19,7 @@ const MSG_RESULTADO_DUPLICADO = 'Ya existe un resultado con ese código en el pr
 const MSG_INDICADOR_DUPLICADO = 'Ya existe un indicador con ese código en el resultado.';
 
 /**
- * RF-05, RF-06 y RF-07: resultados esperados e indicadores (I.O.V.) de un proyecto.
+ * RF-05, RF-06 y RF-07: resultados esperados e indicadores de un proyecto.
  * Un proyecto Cerrado queda en solo lectura (RN-09).
  */
 @Injectable()
@@ -28,6 +29,7 @@ export class MarcoLogicoService {
     @InjectRepository(Resultado) private readonly resultados: Repository<Resultado>,
     @InjectRepository(Iov) private readonly indicadores: Repository<Iov>,
     @InjectRepository(ProyectoEquipo) private readonly equipo: Repository<ProyectoEquipo>,
+    @InjectRepository(ObjetivoEspecifico) private readonly objetivos: Repository<ObjetivoEspecifico>,
     private readonly cumplimiento: CumplimientoService,
   ) {}
 
@@ -70,8 +72,17 @@ export class MarcoLogicoService {
 
   async crearResultado(proyectoId: string, dto: CrearResultadoDto): Promise<Resultado> {
     await this.proyectoEditable(proyectoId);
+    const objetivoEspecificoId = await this.validarObjetivo(proyectoId, dto.objetivoEspecificoId);
     try {
-      const r = await this.resultados.save(this.resultados.create({ ...dto, proyectoId }));
+      const r = await this.resultados.save(
+        this.resultados.create({
+          codigo: dto.codigo,
+          descripcion: dto.descripcion,
+          peso: dto.peso,
+          proyectoId,
+          objetivoEspecificoId,
+        }),
+      );
       await this.cumplimiento.desdeProyecto(proyectoId);
       return r;
     } catch (e) {
@@ -84,7 +95,12 @@ export class MarcoLogicoService {
     await this.proyectoEditable(proyectoId);
     const r = await this.resultado(proyectoId, resultadoId);
     const cambiaPeso = dto.peso !== undefined && dto.peso !== r.peso;
-    Object.assign(r, dto);
+    if (dto.codigo !== undefined) r.codigo = dto.codigo;
+    if (dto.descripcion !== undefined) r.descripcion = dto.descripcion;
+    if (dto.peso !== undefined) r.peso = dto.peso;
+    if (dto.objetivoEspecificoId !== undefined) {
+      r.objetivoEspecificoId = await this.validarObjetivo(proyectoId, dto.objetivoEspecificoId);
+    }
     try {
       const guardado = await this.resultados.save(r);
       // SGP-95: el peso del resultado cambia el promedio del proyecto
@@ -94,6 +110,18 @@ export class MarcoLogicoService {
       if (codigoPg(e) === '23505') throw new ConflictException(MSG_RESULTADO_DUPLICADO);
       throw e;
     }
+  }
+
+  /** Valida que el OE pertenezca al proyecto; `undefined` no cambia, string vacío / null desvincula. */
+  private async validarObjetivo(
+    proyectoId: string,
+    objetivoEspecificoId: string | null | undefined,
+  ): Promise<string | null | undefined> {
+    if (objetivoEspecificoId === undefined) return undefined;
+    if (objetivoEspecificoId === null || objetivoEspecificoId === '') return null;
+    const oe = await this.objetivos.findOne({ where: { id: objetivoEspecificoId, proyectoId } });
+    if (!oe) throw new UnprocessableEntityException('El objetivo específico no pertenece a este proyecto.');
+    return oe.id;
   }
 
   async eliminarResultado(proyectoId: string, resultadoId: string): Promise<void> {

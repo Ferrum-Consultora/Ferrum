@@ -216,7 +216,7 @@ function pedirEliminar(g: Gasto) {
       <Tabs v-model:value="tab">
         <TabList>
           <Tab value="tramos">
-            Tramos y desembolsos
+            Cuotas y desembolsos
           </Tab>
           <Tab
             value="gastos"

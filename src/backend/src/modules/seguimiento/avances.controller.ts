@@ -151,8 +151,8 @@ export class AvancesController {
     return this.avances.enviar(proyectoId, avanceId, usuario);
   }
 
-  /** SGP-94: el Administrador aprueba un avance enviado. Técnico y Supervisor reciben 403 (CP-18). */
-  @Roles(RolUsuario.ADMINISTRADOR)
+  /** Aprueba un avance enviado (Administrador o Supervisor del proyecto). */
+  @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.SUPERVISOR)
   @AlcanceProyecto('proyectoId')
   @Patch(':avanceId/aprobar')
   aprobar(
@@ -163,8 +163,8 @@ export class AvancesController {
     return this.avances.aprobar(proyectoId, avanceId, usuario);
   }
 
-  /** SGP-94 / CP-27: el Administrador observa un avance enviado; la observación es obligatoria. */
-  @Roles(RolUsuario.ADMINISTRADOR)
+  /** Observa un avance enviado; la observación es obligatoria. */
+  @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.SUPERVISOR)
   @AlcanceProyecto('proyectoId')
   @Patch(':avanceId/observar')
   observar(
@@ -177,10 +177,10 @@ export class AvancesController {
   }
 
   /**
-   * SGP-135 / CP-19: el Administrador anula una evidencia de un avance enviado, con motivo.
+   * Anula una evidencia de un avance enviado, con motivo.
    * El archivo original se conserva y la acción queda en la bitácora.
    */
-  @Roles(RolUsuario.ADMINISTRADOR)
+  @Roles(RolUsuario.ADMINISTRADOR, RolUsuario.SUPERVISOR)
   @AlcanceProyecto('proyectoId')
   @Patch(':avanceId/evidencias/:evidenciaId/anular')
   anularEvidencia(

@@ -84,7 +84,7 @@ onMounted(async () => {
           data-test="mi-actividad"
         >
           <RouterLink
-            :to="{ name: 'marco-logico-proyecto', params: { id: a.proyectoId } }"
+            :to="{ name: 'proyecto-trabajo', params: { id: a.proyectoId }, hash: `#actividad-${a.id}` }"
             class="group block"
           >
             <p class="flex flex-wrap items-baseline justify-between gap-2">
@@ -134,7 +134,7 @@ onMounted(async () => {
           data-test="mi-tarea"
         >
           <RouterLink
-            :to="{ name: 'marco-logico-proyecto', params: { id: t.proyectoId } }"
+            :to="{ name: 'proyecto-trabajo', params: { id: t.proyectoId }, hash: `#actividad-${t.actividadId}` }"
             class="min-w-0 text-slate-800 hover:underline"
           >
             {{ t.nombre }}

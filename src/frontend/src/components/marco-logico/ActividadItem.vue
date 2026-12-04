@@ -140,7 +140,7 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button
-          :label="puedeRegistrarAvance ? 'Registrar avance' : 'Avances'"
+          :label="puedeRegistrarAvance ? 'Reportar con evidencia' : 'Ver reportes'"
           :icon="puedeRegistrarAvance ? 'pi pi-upload' : 'pi pi-folder-open'"
           size="small"
           :severity="puedeRegistrarAvance ? undefined : 'secondary'"
@@ -325,7 +325,7 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
         data-test="avance-input"
       />
       <Button
-        label="Guardar avance"
+        label="Actualizar % de trabajo"
         size="small"
         :disabled="trabajando || avance === null"
         data-test="guardar-avance"

@@ -313,7 +313,7 @@ onMounted(cargarProyectos);
         :proyecto-id="arbol.proyecto.id"
         :objetivo="objetivoAvances"
         :puede-registrar="puedeRegistrarAvances"
-        :puede-revisar="auth.role === 'administrador' && abierto"
+        :puede-revisar="(auth.role === 'administrador' || auth.role === 'supervisor') && abierto"
         :inicio-proyecto="arbol.proyecto.fechaInicio"
         @revisado="cargar"
       />

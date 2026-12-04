@@ -3,21 +3,24 @@ import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
+import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import { computed, reactive, ref, watch } from 'vue';
 import { crearResultado, editarResultado, type Resultado } from '@/api/marcoLogico';
+import type { ObjetivoEspecifico } from '@/api/objetivos';
 import { mensajeDeError } from '@/utils/errores';
 
 const props = defineProps<{
   proyectoId: string;
   sugerencia: string;
+  objetivos?: ObjetivoEspecifico[];
   /** Si viene, el diálogo edita ese resultado en lugar de crear uno nuevo. */
   inicial?: Resultado | null;
 }>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ guardado: [] }>();
 
-const form = reactive({ codigo: '', descripcion: '' });
+const form = reactive({ codigo: '', descripcion: '', objetivoEspecificoId: null as string | null });
 const enviado = ref(false);
 const guardando = ref(false);
 const errorServidor = ref<string | null>(null);
@@ -27,6 +30,7 @@ watch(visible, (abierto) => {
   if (!abierto) return;
   form.codigo = props.inicial?.codigo ?? props.sugerencia;
   form.descripcion = props.inicial?.descripcion ?? '';
+  form.objetivoEspecificoId = props.inicial?.objetivoEspecificoId ?? null;
   enviado.value = false;
   errorServidor.value = null;
 });
@@ -42,7 +46,13 @@ async function guardar() {
   if (errores.value.codigo || errores.value.descripcion) return;
   guardando.value = true;
   try {
-    const dto = { codigo: form.codigo.trim(), descripcion: form.descripcion.trim() };
+    const dto = {
+      codigo: form.codigo.trim(),
+      descripcion: form.descripcion.trim(),
+      ...(props.inicial || form.objetivoEspecificoId
+        ? { objetivoEspecificoId: form.objetivoEspecificoId }
+        : {}),
+    };
     if (props.inicial) await editarResultado(props.proyectoId, props.inicial.id, dto);
     else await crearResultado(props.proyectoId, dto);
     emit('guardado');
@@ -98,6 +108,29 @@ async function guardar() {
         >
           {{ errores.codigo }}
         </Message>
+      </div>
+      <div
+        v-if="objetivos?.length"
+        class="flex flex-col gap-1.5"
+      >
+        <label
+          for="res-oe"
+          class="text-sm font-medium text-slate-700"
+        >Objetivo específico</label>
+        <Select
+          v-model="form.objetivoEspecificoId"
+          input-id="res-oe"
+          :options="objetivos"
+          :option-label="(o: ObjetivoEspecifico) => `${o.codigo} · ${o.descripcion}`"
+          option-value="id"
+          placeholder="Sin vincular (opcional)"
+          show-clear
+          :disabled="guardando"
+          data-test="res-objetivo"
+        />
+        <p class="text-xs text-slate-500">
+          Vincula el resultado al objetivo para ver el plan en jerarquía.
+        </p>
       </div>
       <div class="flex flex-col gap-1.5">
         <label

@@ -80,8 +80,8 @@ watch(
 );
 onMounted(cargar);
 
-const abrir = (id: string) => router.push({ name: 'detalle-proyecto', params: { id } });
-const abrirMarco = (id: string) => router.push({ name: 'marco-logico-proyecto', params: { id } });
+const abrir = (id: string) => router.push({ name: 'proyecto-resumen', params: { id } });
+const abrirMarco = (id: string) => router.push({ name: 'proyecto-plan', params: { id } });
 const avance = (p: ProyectoResumen) => Number(p.cumplimientoPct) || 0;
 </script>
 

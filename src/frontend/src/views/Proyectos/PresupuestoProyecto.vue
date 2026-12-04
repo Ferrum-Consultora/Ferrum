@@ -110,7 +110,7 @@ async function guardar() {
           Presupuesto
         </h2>
         <p class="mt-1 text-sm text-slate-500">
-          Monto total aprobado por el financiador; base para controlar gastos y tramos.
+          Monto total aprobado por el financiador; base para controlar gastos y cuotas de desembolso.
         </p>
       </div>
       <div class="text-right">

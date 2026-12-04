@@ -131,13 +131,13 @@ async function exportarExcel() {
           {{ seleccionado.nombre }}
         </h2>
         <p class="mt-1 text-sm text-slate-500">
-          Genera el reporte de seguimiento en PDF o exporta los indicadores (I.O.V.) a Excel para el financiador.
+          Genera el informe de seguimiento en PDF o exporta los indicadores a Excel para el financiador.
         </p>
       </div>
 
       <div class="grid gap-3 sm:grid-cols-2">
         <Button
-          label="Descargar Reporte PDF"
+          label="Descargar informe PDF"
           icon="pi pi-file-pdf"
           severity="danger"
           size="large"
@@ -148,7 +148,7 @@ async function exportarExcel() {
           @click="descargarPdf"
         />
         <Button
-          label="Exportar Indicadores a Excel"
+          label="Exportar indicadores a Excel"
           icon="pi pi-file-excel"
           severity="success"
           size="large"

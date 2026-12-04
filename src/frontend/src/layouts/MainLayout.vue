@@ -5,6 +5,7 @@ import type { MenuItem } from 'primevue/menuitem';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'primevue/usetoast';
+import { listarBandeja } from '@/api/avances';
 import LogoSerFamilia from '@/components/auth/LogoSerFamilia.vue';
 import { MODULOS } from '@/router/modulos';
 import { useAuthStore } from '@/stores/auth';
@@ -15,6 +16,8 @@ const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+/** Avances pendientes de revisión (admin / supervisor). */
+const pendientesRevision = ref(0);
 
 /** Solo escritorio (lg+): sidebar reducido a iconos. */
 const colapsado = ref(localStorage.getItem(CLAVE_COLAPSADO) === '1');
@@ -65,8 +68,27 @@ function cerrarConEscape(e: KeyboardEvent) {
 
 watch(() => route.fullPath, () => (menuMovilAbierto.value = false));
 
-onMounted(() => window.addEventListener('keydown', cerrarConEscape));
+async function cargarPendientesRevision() {
+  if (!auth.tieneAcceso(['administrador', 'supervisor'])) {
+    pendientesRevision.value = 0;
+    return;
+  }
+  try {
+    const lista = await listarBandeja();
+    pendientesRevision.value = lista.length;
+  } catch {
+    pendientesRevision.value = 0;
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', cerrarConEscape);
+  void cargarPendientesRevision();
+});
 onBeforeUnmount(() => window.removeEventListener('keydown', cerrarConEscape));
+watch(() => route.name, (nombre) => {
+  if (nombre === 'revision' || nombre === 'dashboard') void cargarPendientesRevision();
+});
 </script>
 
 <template>
@@ -150,7 +172,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', cerrarConEscape));
                   :aria-label="modulo.titulo"
                   :aria-current="isActive ? 'page' : undefined"
                   :class="[
-                    'group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                    'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                     colapsado && 'lg:justify-center lg:px-0',
                     isActive
                       ? 'bg-primary text-white shadow-sm shadow-black/30'
@@ -166,6 +188,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', cerrarConEscape));
                     ]"
                   />
                   <span :class="{ 'lg:hidden': colapsado }">{{ modulo.titulo }}</span>
+                  <span
+                    v-if="modulo.name === 'revision' && pendientesRevision > 0"
+                    :class="[
+                      'ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-900',
+                      colapsado && 'lg:absolute lg:right-1 lg:top-1 lg:ml-0',
+                    ]"
+                    data-test="badge-revision"
+                  >{{ pendientesRevision > 99 ? '99+' : pendientesRevision }}</span>
                 </a>
               </RouterLink>
             </li>

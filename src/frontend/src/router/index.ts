@@ -51,21 +51,69 @@ export const router = createRouter({
           path: 'proyectos/nuevo',
           name: 'crear-proyecto',
           component: () => import('@/views/Proyectos/CrearProyectoView.vue'),
-          meta: { titulo: 'Nuevo proyecto', roles: ['administrador'], encabezado: false },
+          meta: { titulo: 'Nuevo proyecto', roles: ['administrador'] as const, encabezado: false },
         },
         {
           path: 'proyectos/:id',
-          name: 'detalle-proyecto',
-          component: () => import('@/views/Proyectos/DetalleProyectoView.vue'),
+          component: () => import('@/views/Proyectos/ProyectoHubLayout.vue'),
           props: true,
-          meta: { titulo: 'Detalle del proyecto', encabezado: false },
+          meta: { encabezado: false },
+          children: [
+            {
+              path: '',
+              name: 'detalle-proyecto',
+              redirect: (to) => ({ name: 'proyecto-resumen', params: to.params }),
+            },
+            {
+              path: 'resumen',
+              name: 'proyecto-resumen',
+              component: () => import('@/views/Proyectos/DetalleProyectoView.vue'),
+              props: true,
+              meta: { titulo: 'Resumen del proyecto', encabezado: false },
+            },
+            {
+              path: 'plan',
+              name: 'proyecto-plan',
+              component: () => import('@/views/Proyectos/MarcoLogicoProyectoView.vue'),
+              props: true,
+              meta: { titulo: 'Plan del proyecto', encabezado: false },
+            },
+            {
+              path: 'trabajo',
+              name: 'proyecto-trabajo',
+              component: () => import('@/views/Proyectos/ProyectoTrabajoTab.vue'),
+              props: true,
+              meta: { titulo: 'Trabajo del proyecto', encabezado: false },
+            },
+            {
+              path: 'finanzas',
+              name: 'proyecto-finanzas',
+              component: () => import('@/views/Proyectos/ProyectoFinanzasTab.vue'),
+              props: true,
+              meta: {
+                titulo: 'Finanzas del proyecto',
+                encabezado: false,
+                roles: ['administrador', 'supervisor'] as const,
+              },
+            },
+            {
+              path: 'informes',
+              name: 'proyecto-informes',
+              component: () => import('@/views/Proyectos/ProyectoInformesTab.vue'),
+              props: true,
+              meta: {
+                titulo: 'Informes del proyecto',
+                encabezado: false,
+                roles: ['administrador', 'supervisor'] as const,
+              },
+            },
+          ],
         },
+        // Compatibilidad con enlaces antiguos
         {
           path: 'proyectos/:id/marco-logico',
           name: 'marco-logico-proyecto',
-          component: () => import('@/views/Proyectos/MarcoLogicoProyectoView.vue'),
-          props: true,
-          meta: { titulo: 'Marco lógico', encabezado: false },
+          redirect: (to) => ({ name: 'proyecto-plan', params: to.params, hash: to.hash }),
         },
       ],
     },
@@ -77,7 +125,6 @@ const INICIO = ['/', '/dashboard'];
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore();
-  // Tras recargar la página, la sesión se recupera con la cookie de refresh antes de decidir
   await auth.restaurarSesion();
 
   if (to.meta.publica) {
@@ -87,6 +134,5 @@ router.beforeEach(async (to) => {
   if (!auth.autenticado) {
     return { name: 'login', query: INICIO.includes(to.path) ? {} : { redirect: to.fullPath } };
   }
-  // Ocultar el menú no basta: también se bloquea el acceso directo por URL
   if (!auth.tieneAcceso(to.meta.roles)) return { name: 'dashboard' };
 });

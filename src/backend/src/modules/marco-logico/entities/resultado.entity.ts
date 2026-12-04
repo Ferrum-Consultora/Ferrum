@@ -1,4 +1,5 @@
-import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
+import { ObjetivoEspecifico } from '../../objetivos-especificos/entities/objetivo-especifico.entity';
 import { numerico } from '../utils/numerico';
 import { Actividad } from './actividad.entity';
 import { Iov } from './iov.entity';
@@ -11,6 +12,13 @@ export class Resultado {
 
   @Column({ name: 'proyecto_id', type: 'uuid' })
   proyectoId!: string;
+
+  @Column({ name: 'objetivo_especifico_id', type: 'uuid', nullable: true })
+  objetivoEspecificoId!: string | null;
+
+  @ManyToOne(() => ObjetivoEspecifico, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'objetivo_especifico_id' })
+  objetivoEspecifico!: ObjetivoEspecifico | null;
 
   @Column({ type: 'varchar', length: 20 })
   codigo!: string;

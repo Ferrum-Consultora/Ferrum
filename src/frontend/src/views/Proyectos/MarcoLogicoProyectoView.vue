@@ -4,7 +4,6 @@ import Button from 'primevue/button';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Skeleton from 'primevue/skeleton';
-import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, ref, watch } from 'vue';
@@ -116,6 +115,20 @@ const recargar = () => cargar(false);
 const numeroDe = (codigo: string) => codigo.replace(/^R\./i, '');
 const siguienteObjetivo = computed(() => `OE.${objetivos.value.length + 1}`);
 const siguienteResultado = computed(() => `R.${(arbol.value?.resultados.length ?? 0) + 1}`);
+
+/** Resultados agrupados por objetivo específico para mostrar la jerarquía del plan. */
+const gruposPlan = computed(() => {
+  const rs = arbol.value?.resultados ?? [];
+  if (!objetivos.value.length) return [{ oe: null as ObjetivoEspecifico | null, resultados: rs }];
+  const idsOe = new Set(objetivos.value.map((o) => o.id));
+  const grupos = objetivos.value.map((oe) => ({
+    oe: oe as ObjetivoEspecifico | null,
+    resultados: rs.filter((r) => r.objetivoEspecificoId === oe.id),
+  }));
+  const sueltos = rs.filter((r) => !r.objetivoEspecificoId || !idsOe.has(r.objetivoEspecificoId));
+  if (sueltos.length) grupos.push({ oe: null, resultados: sueltos });
+  return grupos;
+});
 const siguienteIndicador = computed(() => {
   const r = seleccionado.value;
   return r ? `I.O.V. ${numeroDe(r.codigo)}.${r.indicadores.length + 1}` : '';
@@ -257,25 +270,14 @@ watch(() => props.id, () => cargar(), { immediate: true });
 
     <template v-else-if="arbol && estado">
       <section :class="['rounded-xl p-6 shadow-sm ring-1 ring-slate-900/5', cerrado ? 'bg-slate-50' : 'bg-white']">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">
-          Marco lógico · {{ arbol.proyecto.codigo }}
-        </p>
-        <div class="mt-1 flex flex-wrap items-center gap-3">
-          <h1
-            class="text-2xl font-semibold text-slate-800"
-            data-test="titulo"
-          >
-            {{ arbol.proyecto.nombre }}
-          </h1>
-          <Tag
-            :value="estado.label"
-            :icon="estado.icono"
-            :class="estado.clases"
-            rounded
-          />
-        </div>
+        <h2
+          class="text-base font-semibold text-slate-800"
+          data-test="titulo"
+        >
+          Plan del proyecto
+        </h2>
         <p class="mt-1 text-sm text-slate-500">
-          {{ formatoFecha(arbol.proyecto.fechaInicio) }} – {{ formatoFecha(arbol.proyecto.fechaFin) }}
+          Objetivos → resultados → indicadores y actividades · {{ formatoFecha(arbol.proyecto.fechaInicio) }} – {{ formatoFecha(arbol.proyecto.fechaFin) }}
         </p>
 
         <dl class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -334,9 +336,9 @@ watch(() => props.id, () => cargar(), { immediate: true });
           >
             <dt
               class="text-xs text-violet-800"
-              title="Según los avances aprobados de los indicadores (I.O.V.)"
+              title="Según los avances aprobados de los indicadores"
             >
-              Cumplimiento
+              Cumplimiento (indicadores)
             </dt>
             <dd class="mt-1">
               <span class="text-xl font-semibold text-slate-800">{{ Math.round(arbol.proyecto.cumplimientoPct ?? 0) }}%</span>
@@ -479,28 +481,52 @@ watch(() => props.id, () => cargar(), { immediate: true });
         </p>
       </section>
 
-      <ResultadoCard
-        v-for="r in arbol.resultados"
-        :key="r.id"
-        :resultado="r"
-        :proyecto-id="id"
-        :equipo="equipo"
-        :puede-editar="puedeEditar"
-        :usuario-id="auth.usuario?.id ?? null"
-        :es-administrador="esAdministrador"
-        :es-tecnico="auth.role === 'tecnico'"
-        :proyecto-cerrado="cerrado"
-        :inicio-proyecto="arbol.proyecto.fechaInicio"
-        @cambio="recargar"
-        @agregar-indicador="abrirIndicador(r)"
-        @agregar-actividad="abrirActividad(r)"
-        @editar-resultado="abrirResultado(r)"
-        @eliminar-resultado="eliminarRes(r)"
-        @editar-indicador="(i) => abrirIndicador(r, i)"
-        @eliminar-indicador="(i) => eliminarIov(r, i)"
-        @editar-actividad="(a) => abrirActividad(r, a)"
-        @eliminar-actividad="eliminarAct"
-      />
+      <template
+        v-for="grupo in gruposPlan"
+        :key="grupo.oe?.id ?? 'sin-oe'"
+      >
+        <div
+          v-if="grupo.oe || gruposPlan.length > 1"
+          class="rounded-lg bg-slate-100/80 px-4 py-2"
+          data-test="grupo-oe"
+        >
+          <p
+            v-if="grupo.oe"
+            class="text-sm font-semibold text-slate-800"
+          >
+            <span class="mr-2 rounded bg-violet-700 px-1.5 py-0.5 text-xs text-white">{{ grupo.oe.codigo }}</span>
+            {{ grupo.oe.descripcion }}
+          </p>
+          <p
+            v-else
+            class="text-sm font-medium text-slate-600"
+          >
+            Resultados sin objetivo vinculado
+          </p>
+        </div>
+        <ResultadoCard
+          v-for="r in grupo.resultados"
+          :key="r.id"
+          :resultado="r"
+          :proyecto-id="id"
+          :equipo="equipo"
+          :puede-editar="puedeEditar"
+          :usuario-id="auth.usuario?.id ?? null"
+          :es-administrador="esAdministrador"
+          :es-tecnico="auth.role === 'tecnico'"
+          :proyecto-cerrado="cerrado"
+          :inicio-proyecto="arbol.proyecto.fechaInicio"
+          @cambio="recargar"
+          @agregar-indicador="abrirIndicador(r)"
+          @agregar-actividad="abrirActividad(r)"
+          @editar-resultado="abrirResultado(r)"
+          @eliminar-resultado="eliminarRes(r)"
+          @editar-indicador="(i) => abrirIndicador(r, i)"
+          @eliminar-indicador="(i) => eliminarIov(r, i)"
+          @editar-actividad="(a) => abrirActividad(r, a)"
+          @eliminar-actividad="eliminarAct"
+        />
+      </template>
 
       <ObjetivoEspecificoDialog
         v-model:visible="dialogoObjetivo"
@@ -513,6 +539,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
         v-model:visible="dialogoResultado"
         :proyecto-id="id"
         :sugerencia="siguienteResultado"
+        :objetivos="objetivos"
         :inicial="resultadoEditando"
         @guardado="recargar"
       />

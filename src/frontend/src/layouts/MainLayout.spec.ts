@@ -2,13 +2,15 @@ import { mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import PrimeVue from 'primevue/config';
 import ToastService from 'primevue/toastservice';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { router } from '@/router';
 import type { Rol } from '@/stores/auth';
 import { sesionDePrueba } from '@/test/helpers/sesion';
 import MainLayout from './MainLayout.vue';
 
-const TODOS = ['dashboard', 'proyectos', 'cronograma', 'desembolsos', 'reportes', 'usuarios', 'bitacora', 'notificaciones'];
+vi.mock('@/api/avances', () => ({ listarBandeja: vi.fn().mockResolvedValue([]) }));
+
+const TODOS = ['dashboard', 'proyectos', 'revision', 'cronograma', 'desembolsos', 'reportes', 'usuarios', 'bitacora', 'notificaciones'];
 
 let wrapper: VueWrapper | undefined;
 
@@ -39,8 +41,8 @@ describe('MainLayout', () => {
     expect(await montarComo('tecnico')).toEqual(['dashboard', 'proyectos', 'cronograma']);
   });
 
-  it('al supervisor le muestra Dashboard, Proyectos, Cronograma, Finanzas (lectura) y Reportes; sin Usuarios ni Bitácora', async () => {
-    expect(await montarComo('supervisor')).toEqual(['dashboard', 'proyectos', 'cronograma', 'desembolsos', 'reportes']);
+  it('al supervisor le muestra Inicio, Proyectos, Revisión, Cronograma, Finanzas y Informes; sin Usuarios ni Bitácora', async () => {
+    expect(await montarComo('supervisor')).toEqual(['dashboard', 'proyectos', 'revision', 'cronograma', 'desembolsos', 'reportes']);
   });
 
   it('Finanzas: el Supervisor tiene acceso al módulo (lectura)', async () => {

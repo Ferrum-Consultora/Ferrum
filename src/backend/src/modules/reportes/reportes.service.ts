@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import ExcelJS from 'exceljs';
-import type PdfMake from 'pdfmake';
 import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import type { UsuarioAutenticado } from '../auth/types/auth.types';
 import { MarcoLogicoService } from '../marco-logico/services/marco-logico.service';
@@ -8,34 +7,26 @@ import type { ArbolMarcoLogico } from '../marco-logico/types/marco-logico.types'
 import type { Proyecto } from '../proyectos/entities/proyecto.entity';
 import { ProyectosService } from '../proyectos/proyectos.service';
 
+/** Lo que se usa del build de pdfmake: crear el documento y sacar sus bytes. */
+interface MotorPdf {
+  createPdf(definicion: TDocumentDefinitions): { getBuffer(): Promise<Uint8Array> };
+  addVirtualFileSystem(vfs: Record<string, string>): void;
+}
+
 /**
- * pdfmake se carga al generar el primer PDF, no al importar el módulo: depende de fontkit, que es ESM, y Jest no lo
- * puede cargar. Cargado al inicio, rompía todas las pruebas e2e aunque ninguna genere un PDF. En ejecución normal
- * (Node 22 o más) no cambia nada.
- *
- * Las fuentes Roboto se cargan desde pdfmake/build/vfs_fonts (los .ttf en base64, dentro de un .js) y no desde
- * pdfmake/fonts/Roboto/*.ttf: en Vercel solo viajan los archivos que se cargan con require, y los .ttf sueltos no
- * llegaban a la función, así que todo PDF fallaba con 500.
+ * Se usa el build empaquetado de pdfmake (pdfmake/build/pdfmake.js) y no su entrada de Node (pdfmake → pdfkit →
+ * fontkit): fontkit es ESM y pdfkit lo carga con require(). En Vercel eso falla siempre (ERR_REQUIRE_ESM, todo PDF
+ * daba 500) y Jest tampoco lo puede cargar. El build trae pdfkit y fontkit ya empaquetados en un solo archivo CommonJS.
+ * Las fuentes Roboto salen de pdfmake/build/vfs_fonts.js (base64), así que no se lee nada del disco.
+ * Se carga al generar el primer PDF, no al importar el módulo.
  */
-let motorPdf: typeof PdfMake | undefined;
-function pdfmake(): typeof PdfMake {
+let motorPdf: MotorPdf | undefined;
+function pdfmake(): MotorPdf {
   if (!motorPdf) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const motor = require('pdfmake') as typeof PdfMake;
+    const motor = require('pdfmake/build/pdfmake.js') as MotorPdf;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const vfs = require('pdfmake/build/vfs_fonts') as Record<string, string>;
-    const fuente = (archivo: string) => Buffer.from(vfs[archivo]!, 'base64');
-    motor.setFonts({
-      Roboto: {
-        normal: fuente('Roboto-Regular.ttf'),
-        bold: fuente('Roboto-Medium.ttf'),
-        italics: fuente('Roboto-Italic.ttf'),
-        bolditalics: fuente('Roboto-MediumItalic.ttf'),
-      },
-    } as unknown as Parameters<typeof motor.setFonts>[0]);
-    // El reporte no carga imágenes ni archivos: ni del disco ni de internet
-    motor.setLocalAccessPolicy(() => false);
-    motor.setUrlAccessPolicy(() => false);
+    motor.addVirtualFileSystem(require('pdfmake/build/vfs_fonts.js') as Record<string, string>);
     motorPdf = motor;
   }
   return motorPdf;
@@ -87,7 +78,7 @@ export class ReportesService {
       this.proyectos.obtenerPorId(proyectoId),
       this.marcoLogico.arbol(proyectoId, usuario),
     ]);
-    return pdfmake().createPdf(this.definirPdf(proyecto, arbol)).getBuffer();
+    return Buffer.from(await pdfmake().createPdf(this.definirPdf(proyecto, arbol)).getBuffer());
   }
 
   async generarExcel(proyectoId: string, usuario?: UsuarioAutenticado): Promise<Buffer> {

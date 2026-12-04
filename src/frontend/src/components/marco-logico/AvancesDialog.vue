@@ -272,7 +272,12 @@ async function enviarARevision(a: Avance) {
   try {
     actualizar(await enviarAvance(props.proyectoId, a.id));
     if (wizardAvanceId.value === a.id) reiniciarWizard();
-    toast.add({ severity: 'success', summary: 'Avance enviado a revisión', detail: 'Quedará en la bandeja de revisión.', life: 5000 });
+    toast.add({
+      severity: 'success',
+      summary: 'Avance enviado a revisión',
+      detail: 'Sigue visible aquí como «En revisión» y también en el Historial, hasta que lo aprueben u observen.',
+      life: 7000,
+    });
   } catch (e) {
     toast.add({ severity: 'error', summary: 'No se pudo enviar', detail: mensajeDeError(e), life: 7000 });
   } finally {
@@ -487,8 +492,15 @@ const valorTexto = (a: Avance) =>
 
     <!-- Avances registrados -->
     <h3 class="mb-2 text-sm font-semibold text-slate-700">
-      {{ puedeRegistrar ? 'Mis avances' : 'Avances enviados' }}
+      {{ puedeRegistrar ? 'Mis avances (incluye los en revisión)' : 'Avances enviados' }}
     </h3>
+    <p
+      v-if="puedeRegistrar && avances.some((a) => a.estado === 'ENVIADO')"
+      class="mb-3 rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-900 ring-1 ring-inset ring-sky-200"
+      data-test="aviso-en-revision"
+    >
+      Tienes avances <strong>en revisión</strong>: esperan al supervisor o administrador. No desaparecen; también los ves en el Historial.
+    </p>
     <p
       v-if="cargando"
       class="py-4 text-center text-sm text-slate-400"
@@ -552,6 +564,13 @@ const valorTexto = (a: Avance) =>
           class="mt-2 whitespace-pre-line text-sm text-slate-700"
         >
           {{ a.descripcion }}
+        </p>
+        <p
+          v-if="a.estado === 'ENVIADO' && puedeRegistrar"
+          class="mt-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900"
+          data-test="avance-espera"
+        >
+          <i class="pi pi-clock mr-1 text-xs" />En espera de revisión. No se puede editar hasta que lo observen o aprueben.
         </p>
         <p
           v-if="a.estado === 'OBSERVADO' && a.observacion"

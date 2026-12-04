@@ -9,12 +9,13 @@ import { CrearTareaDto, EditarTareaDto } from '../dto/tarea.dto';
 import { Actividad } from '../entities/actividad.entity';
 import { Tarea } from '../entities/tarea.entity';
 import { esFechaValida } from '../utils/estado-efectivo';
-import { pesosAlAgregar, pesosTrasEliminar } from '../utils/pesos';
+import { pesosAlAgregar, pesosAlFijar, pesosTrasEliminar } from '../utils/pesos';
 import { ActividadesService } from './actividades.service';
 
 /**
- * RF-24: tareas en que se subdivide una actividad ("hablar con los jefes de manzana", "hacer encuestas"…).
- * Las crea el Administrador o el técnico responsable de la actividad. El responsable de la tarea también puede actualizarla.
+ * RF-24: tareas en que se subdivide una actividad.
+ * Planificación (crear/editar datos/eliminar): solo Administrador.
+ * El técnico responsable solo puede marcar el estado (completar / reabrir).
  */
 @Injectable()
 export class TareasService {
@@ -28,8 +29,8 @@ export class TareasService {
 
   async crear(proyectoId: string, actividadId: string, dto: CrearTareaDto, usuario: UsuarioAutenticado): Promise<Tarea> {
     await this.proyectoEditable(proyectoId);
+    this.exigirAdmin(usuario);
     const a = await this.actividadesService.actividad(proyectoId, actividadId);
-    this.verificarPermiso(usuario, a);
     this.validarFechaLimite(dto.fechaLimite, a);
     if (dto.responsableId) await this.validarResponsable(proyectoId, dto.responsableId);
     const hermanos = await this.tareas.find({ where: { actividadId }, select: { id: true, peso: true } });
@@ -46,26 +47,44 @@ export class TareasService {
   async editar(proyectoId: string, tareaId: string, dto: EditarTareaDto, usuario: UsuarioAutenticado): Promise<Tarea> {
     await this.proyectoEditable(proyectoId);
     const { tarea, actividad } = await this.tarea(proyectoId, tareaId);
-    this.verificarPermiso(usuario, actividad, tarea);
+    const esAdmin = usuario.rol === RolUsuario.ADMINISTRADOR;
+    if (!esAdmin) {
+      this.verificarResponsableOperativo(usuario, actividad, tarea);
+      const extras = Object.keys(dto).filter((k) => k !== 'estado');
+      if (extras.length) {
+        throw new ForbiddenException('El técnico solo puede marcar el estado de la tarea; no puede editar su planificación.');
+      }
+      if (dto.estado === undefined) {
+        throw new UnprocessableEntityException('Indica el nuevo estado de la tarea.');
+      }
+      tarea.estado = dto.estado;
+      tarea.cerradoAt = dto.estado === 'COMPLETADA' ? (tarea.cerradoAt ?? new Date()) : null;
+      await this.tareas.save(tarea);
+      await this.actividadesService.recalcularAvance(actividad.id);
+      return await this.tareas.findOneByOrFail({ id: tarea.id });
+    }
+
     this.validarFechaLimite(dto.fechaLimite === undefined ? tarea.fechaLimite : dto.fechaLimite, actividad);
     if (dto.responsableId) await this.validarResponsable(proyectoId, dto.responsableId);
 
+    const pesoNuevo = dto.peso;
     Object.assign(tarea, dto);
     if (dto.estado) tarea.cerradoAt = dto.estado === 'COMPLETADA' ? (tarea.cerradoAt ?? new Date()) : null;
-    const guardada = await this.tareas.save(tarea);
-    if (dto.peso !== undefined) {
+    await this.tareas.save(tarea);
+    if (pesoNuevo !== undefined) {
       const hermanos = await this.tareas.find({ where: { actividadId: actividad.id }, order: { createdAt: 'ASC' } });
-      const pesos = pesosTrasEliminar(hermanos.length);
+      const idx = hermanos.findIndex((h) => h.id === tarea.id);
+      const pesos = pesosAlFijar(hermanos.map((h) => Number(h.peso)), idx, pesoNuevo);
       for (let i = 0; i < hermanos.length; i++) await this.tareas.update(hermanos[i]!.id, { peso: pesos[i]! });
     }
     await this.actividadesService.recalcularAvance(actividad.id);
-    return guardada;
+    return await this.tareas.findOneByOrFail({ id: tarea.id });
   }
 
   async eliminar(proyectoId: string, tareaId: string, usuario: UsuarioAutenticado): Promise<void> {
     await this.proyectoEditable(proyectoId);
+    this.exigirAdmin(usuario);
     const { tarea, actividad } = await this.tarea(proyectoId, tareaId);
-    this.verificarPermiso(usuario, actividad);
     await this.tareas.delete(tarea.id);
     const hermanos = await this.tareas.find({ where: { actividadId: actividad.id }, order: { createdAt: 'ASC' } });
     const pesos = pesosTrasEliminar(hermanos.length);
@@ -81,11 +100,19 @@ export class TareasService {
     }
   }
 
-  private verificarPermiso(usuario: UsuarioAutenticado, a: Actividad, tarea?: Tarea): void {
-    const esAdmin = usuario.rol === RolUsuario.ADMINISTRADOR;
-    const esResponsable = usuario.rol === RolUsuario.TECNICO && (a.responsableId === usuario.id || tarea?.responsableId === usuario.id);
-    if (!esAdmin && !esResponsable) {
-      throw new ForbiddenException('Solo el Administrador o el técnico responsable de la actividad o tarea puede actualizarla.');
+  private exigirAdmin(usuario: UsuarioAutenticado): void {
+    if (usuario.rol !== RolUsuario.ADMINISTRADOR) {
+      throw new ForbiddenException('Solo el Administrador puede planificar (crear, editar o eliminar) las tareas.');
+    }
+  }
+
+  /** Técnico: completar/reabrir si es responsable de la actividad o de la tarea. */
+  private verificarResponsableOperativo(usuario: UsuarioAutenticado, a: Actividad, tarea: Tarea): void {
+    const ok =
+      usuario.rol === RolUsuario.TECNICO &&
+      (a.responsableId === usuario.id || tarea.responsableId === usuario.id);
+    if (!ok) {
+      throw new ForbiddenException('Solo el técnico responsable puede marcar el estado de esta tarea.');
     }
   }
 

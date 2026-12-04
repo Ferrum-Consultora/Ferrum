@@ -288,17 +288,25 @@ describe('Marco lógico (e2e, RF-05 a RF-15, RF-24, RF-25)', () => {
   });
 
   describe('Tareas (SGP-111)', () => {
-    it('el Técnico responsable crea una tarea dentro de su actividad', async () => {
-      const res = await request(http())
+    it('solo el Administrador planifica tareas; el técnico no puede crearlas', async () => {
+      await request(http())
         .post(`${base()}/actividades/${continuaId}/tareas`)
         .set(bearer('tecnico'))
+        .send({ nombre: 'No debería crearse', fechaLimite: '2026-11-20', responsableId: tecnicoId })
+        .expect(403);
+      const res = await request(http())
+        .post(`${base()}/actividades/${continuaId}/tareas`)
+        .set(bearer('admin'))
         .send({ nombre: 'Reunirse con los jefes de manzana', fechaLimite: '2026-11-20', responsableId: tecnicoId })
         .expect(201);
       tareaId = res.body.id;
       expect(res.body).toMatchObject({ estado: 'PENDIENTE', cerradoAt: null });
     });
 
-    it('al completarla se guarda la fecha de cierre, y al reabrirla se limpia', async () => {
+    it('el técnico solo marca estado; no edita planificación ni elimina', async () => {
+      await request(http()).patch(`${base()}/tareas/${tareaId}`).set(bearer('tecnico'))
+        .send({ nombre: 'Cambiado por técnico', responsableId: tecnicoId }).expect(403);
+      await request(http()).delete(`${base()}/tareas/${tareaId}`).set(bearer('tecnico')).expect(403);
       const hecha = await request(http()).patch(`${base()}/tareas/${tareaId}`).set(bearer('tecnico')).send({ estado: 'COMPLETADA' }).expect(200);
       expect(hecha.body.cerradoAt).toBeTruthy();
       const abierta = await request(http()).patch(`${base()}/tareas/${tareaId}`).set(bearer('tecnico')).send({ estado: 'EN_CURSO' }).expect(200);
@@ -326,7 +334,7 @@ describe('Marco lógico (e2e, RF-05 a RF-15, RF-24, RF-25)', () => {
     it('CP-24: tres tareas conservan descripción, responsable, fecha y estado dentro de su actividad', async () => {
       const nombres = ['Preparar material', 'Convocar familias', 'Registrar asistencia'];
       for (const nombre of nombres) {
-        const res = await request(http()).post(`${base()}/actividades/${continuaId}/tareas`).set(bearer('tecnico'))
+        const res = await request(http()).post(`${base()}/actividades/${continuaId}/tareas`).set(bearer('admin'))
           .send({ nombre, responsableId: tecnicoId, fechaLimite: '2026-12-01' }).expect(201);
         expect(res.body).toMatchObject({ nombre, actividadId: continuaId, responsableId: tecnicoId, fechaLimite: '2026-12-01', estado: 'PENDIENTE', cerradoAt: null });
       }
@@ -337,18 +345,18 @@ describe('Marco lógico (e2e, RF-05 a RF-15, RF-24, RF-25)', () => {
 
     it('rechaza tareas posteriores al fin de su actividad al crear y editar, sin guardar los cambios', async () => {
       const ruta = `${base()}/actividades/${continuaId}/tareas`;
-      const creada = await request(http()).post(ruta).set(bearer('tecnico'))
+      const creada = await request(http()).post(ruta).set(bearer('admin'))
         .send({ nombre: 'Entrega al finalizar', fechaLimite: '2027-01-29' }).expect(201);
-      const invalida = await request(http()).post(ruta).set(bearer('tecnico'))
+      const invalida = await request(http()).post(ruta).set(bearer('admin'))
         .send({ nombre: 'No se debe guardar', fechaLimite: '2027-01-30' }).expect(422);
       expect(invalida.body.detail).toContain('no puede superar');
-      await request(http()).patch(`${base()}/tareas/${creada.body.id}`).set(bearer('tecnico'))
+      await request(http()).patch(`${base()}/tareas/${creada.body.id}`).set(bearer('admin'))
         .send({ nombre: 'No se debe cambiar', fechaLimite: '2027-01-30' }).expect(422);
       const arbol = await request(http()).get(`${base()}/marco-logico`).set(bearer('tecnico')).expect(200);
       const actividad = arbol.body.resultados[0].actividades.find((a: { id: string }) => a.id === continuaId);
       expect(actividad.tareas.find((t: { id: string }) => t.id === creada.body.id)).toMatchObject({ nombre: 'Entrega al finalizar', fechaLimite: '2027-01-29' });
       expect(actividad.tareas.some((t: { nombre: string }) => t.nombre === 'No se debe guardar')).toBe(false);
-      await request(http()).patch(`${base()}/tareas/${creada.body.id}`).set(bearer('tecnico'))
+      await request(http()).patch(`${base()}/tareas/${creada.body.id}`).set(bearer('admin'))
         .send({ fechaLimite: null }).expect(200);
     });
 

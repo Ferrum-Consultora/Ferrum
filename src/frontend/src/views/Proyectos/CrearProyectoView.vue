@@ -4,6 +4,7 @@ import Button from 'primevue/button';
 import DatePicker from 'primevue/datepicker';
 import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
+import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -17,6 +18,8 @@ interface FormProyecto {
   nombre: string;
   fechaInicio: Date | null;
   fechaFin: Date | null;
+  descripcion: string;
+  objetivoGeneral: string;
 }
 
 const vacio = (): FormProyecto => ({
@@ -24,6 +27,8 @@ const vacio = (): FormProyecto => ({
   nombre: '',
   fechaInicio: null,
   fechaFin: null,
+  descripcion: '',
+  objetivoGeneral: '',
 });
 
 const router = useRouter();
@@ -81,15 +86,16 @@ async function guardar() {
       nombre: form.nombre.trim(),
       fechaInicio: aFechaIso(form.fechaInicio!),
       fechaFin: aFechaIso(form.fechaFin!),
+      ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
+      ...(form.objetivoGeneral.trim() ? { objetivoGeneral: form.objetivoGeneral.trim() } : {}),
     });
     toast.add({
       severity: 'success',
       summary: 'Proyecto registrado',
-      detail: `${proyecto.codigo} · ${proyecto.nombre}`,
-      life: 4000,
+      detail: `${proyecto.codigo} · ${proyecto.nombre}. Continúa con el plan (OE y resultados).`,
+      life: 5000,
     });
-    Object.assign(form, vacio());
-    enviado.value = false;
+    await router.push({ name: 'proyecto-plan', params: { id: proyecto.id } });
   } catch (e) {
     // Rehabilitar los campos antes de manejar el error para poder devolver el foco al código
     guardando.value = false;
@@ -204,6 +210,42 @@ function cancelar() {
           >
             {{ visible('nombre') }}
           </Message>
+        </div>
+
+        <div class="sm:col-span-2">
+          <label
+            for="descripcion"
+            class="mb-1.5 block text-sm font-medium text-slate-700"
+          >
+            Descripción (opcional)
+          </label>
+          <Textarea
+            id="descripcion"
+            v-model="form.descripcion"
+            rows="3"
+            auto-resize
+            :disabled="guardando"
+            placeholder="Breve resumen del proyecto…"
+            class="w-full"
+          />
+        </div>
+
+        <div class="sm:col-span-2">
+          <label
+            for="objetivo-general"
+            class="mb-1.5 block text-sm font-medium text-slate-700"
+          >
+            Objetivo general (opcional)
+          </label>
+          <Textarea
+            id="objetivo-general"
+            v-model="form.objetivoGeneral"
+            rows="2"
+            auto-resize
+            :disabled="guardando"
+            placeholder="Qué se busca lograr con el proyecto…"
+            class="w-full"
+          />
         </div>
 
         <div>

@@ -84,9 +84,13 @@ export class ProyectosService {
         '(SELECT COUNT(*) FROM proyecto_equipo pe WHERE pe.proyecto_id = p.id AND pe.retirado_at IS NULL)',
         'equipo_activo',
       )
-      // Avance de trabajo: promedio operativo de actividades (NO es el cumplimiento formal de indicadores).
+      // Avance de trabajo: promedio ponderado por peso de actividades (NO es el cumplimiento formal de indicadores).
       .addSelect(
-        `(SELECT COALESCE(ROUND(AVG(a.cumplimiento_pct), 2), 0)
+        `(SELECT COALESCE(ROUND(
+            CASE WHEN COALESCE(SUM(a.peso), 0) > 0
+              THEN SUM(a.cumplimiento_pct * a.peso) / SUM(a.peso)
+              ELSE AVG(a.cumplimiento_pct)
+            END, 2), 0)
             FROM actividades a JOIN resultados r ON r.id = a.resultado_id
            WHERE r.proyecto_id = p.id)`,
         'avance_trabajo',
@@ -169,7 +173,14 @@ export class ProyectosService {
       .addSelect(`COUNT(*) FILTER (WHERE a.estado = 'EN_CURSO' AND a.fecha_fin >= CURRENT_DATE)`, 'en_curso')
       .addSelect(`COUNT(*) FILTER (WHERE a.estado = 'PENDIENTE' AND a.fecha_fin >= CURRENT_DATE)`, 'pendientes')
       .addSelect(`COUNT(*) FILTER (WHERE a.estado <> 'COMPLETADA' AND a.fecha_fin < CURRENT_DATE)`, 'retrasadas')
-      .addSelect('COALESCE(ROUND(AVG(a.cumplimiento_pct), 2), 0)', 'avance');
+      .addSelect(
+        `COALESCE(ROUND(
+           CASE WHEN COALESCE(SUM(a.peso), 0) > 0
+             THEN SUM(a.cumplimiento_pct * a.peso) / SUM(a.peso)
+             ELSE AVG(a.cumplimiento_pct)
+           END, 2), 0)`,
+        'avance',
+      );
     if (usuario.rol === RolUsuario.TECNICO) actividadesQb.andWhere('a.responsable_id = :responsableId', { responsableId: usuario.id });
     const act = await actividadesQb.getRawOne<{
       total: string; completadas: string; en_curso: string; pendientes: string; retrasadas: string; avance: string;

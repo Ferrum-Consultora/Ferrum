@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
+import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, ref } from 'vue';
 import {
+  agregarSesiones,
   cambiarEstadoActividad,
   cambiarEstadoTarea,
   eliminarTarea,
@@ -45,8 +47,13 @@ const confirm = useConfirm();
 const trabajando = ref(false);
 const dialogoTarea = ref(false);
 const tareaSeleccionada = ref<Tarea | null>(null);
+const nuevasSesiones = ref('');
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const nombres = computed(() => new Map(props.equipo.map((t) => [t.id, t.nombre])));
-const puedeEditarTarea = (t: Tarea) => props.puedeOperar ||
+/** Planificación (editar/eliminar/crear): solo admin. El técnico solo marca completada. */
+const puedePlanificarTareas = computed(() => !!props.puedePlanificar);
+const puedeMarcarTarea = (t: Tarea) =>
+  props.puedeOperar ||
   (!!props.puedeActualizarAsignadas && !!props.usuarioId && t.responsableId === props.usuarioId);
 const estadosTarea = { PENDIENTE: 'Pendiente', EN_CURSO: 'En curso', COMPLETADA: 'Completada' };
 function abrirTarea(tarea: Tarea | null = null) {
@@ -112,6 +119,23 @@ const alternarTarea = (t: Tarea) =>
   );
 
 const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite && t.fechaLimite < hoy;
+
+async function guardarSesiones() {
+  const fechas = [...new Set(nuevasSesiones.value.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))].sort();
+  if (!fechas.length) {
+    toast.add({ severity: 'warn', summary: 'Sesiones', detail: 'Indica al menos una fecha AAAA-MM-DD.', life: 4000 });
+    return;
+  }
+  const mal = fechas.find((f) => !FECHA.test(f));
+  if (mal) {
+    toast.add({ severity: 'error', summary: 'Fecha inválida', detail: `"${mal}" no es AAAA-MM-DD.`, life: 5000 });
+    return;
+  }
+  await ejecutar(async () => {
+    await agregarSesiones(props.proyectoId, props.actividad.id, fechas);
+    nuevasSesiones.value = '';
+  }, 'No se pudieron agregar las sesiones');
+}
 </script>
 
 <template>
@@ -130,6 +154,12 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
         <h4 class="mt-1 text-sm font-medium text-slate-800">
           {{ actividad.nombre }}
         </h4>
+        <p
+          v-if="!actividad.responsableId"
+          class="mt-1 text-xs font-medium text-amber-700"
+        >
+          Sin responsable: nadie podrá reportar avances de esta actividad.
+        </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Button
@@ -259,9 +289,9 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
       </p>
       <p
         v-if="actividad.sesiones.length === 0"
-        class="text-xs text-slate-400"
+        class="rounded-md bg-amber-50 p-2 text-xs text-amber-800"
       >
-        Todavía no hay fechas programadas.
+        Todavía no hay fechas programadas; el avance quedará en 0 % hasta agregarlas.
       </p>
       <ul class="flex flex-wrap gap-1.5">
         <li
@@ -290,6 +320,35 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
           </button>
         </li>
       </ul>
+      <div
+        v-if="puedePlanificar"
+        class="mt-2 flex flex-wrap items-end gap-2"
+        data-test="agregar-sesiones"
+      >
+        <div class="min-w-[12rem] flex-1">
+          <label
+            class="mb-1 block text-xs text-slate-500"
+            :for="`ses-nuevas-${actividad.id}`"
+          >Agregar sesiones (AAAA-MM-DD)</label>
+          <InputText
+            :id="`ses-nuevas-${actividad.id}`"
+            v-model="nuevasSesiones"
+            placeholder="2026-10-15"
+            class="w-full font-mono text-xs"
+            :disabled="trabajando"
+          />
+        </div>
+        <Button
+          label="Agregar"
+          icon="pi pi-calendar-plus"
+          size="small"
+          severity="secondary"
+          outlined
+          :disabled="trabajando || !nuevasSesiones.trim()"
+          data-test="guardar-sesiones"
+          @click="guardarSesiones"
+        />
+      </div>
     </div>
 
     <!-- Actividad continua: el técnico indica su avance -->
@@ -316,20 +375,9 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
           El % sale de completar tareas (peso {{ Math.round(actividad.peso) }} % del resultado).
         </template>
         <template v-else>
-          Sin tareas: reporta con evidencia el % (no se indica a mano). Peso {{ Math.round(actividad.peso) }} % del resultado.
+          Sin tareas: usa «Adjuntar evidencia» para reportar el % (revisión del supervisor/admin). Peso {{ Math.round(actividad.peso) }} % del resultado.
         </template>
       </p>
-      <Button
-        v-if="!actividad.tareas.length"
-        label="Completar"
-        icon="pi pi-check"
-        size="small"
-        severity="success"
-        outlined
-        :disabled="trabajando"
-        data-test="completar"
-        @click="cambiarEstado('COMPLETADA')"
-      />
     </div>
 
     <!-- Tareas -->
@@ -348,8 +396,8 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
         >
           <button
             type="button"
-            :disabled="!puedeEditarTarea(t) || trabajando"
-            :class="['text-base', t.estado === 'COMPLETADA' ? 'text-green-600' : 'text-slate-400', puedeEditarTarea(t) ? 'hover:text-violet-700' : '']"
+            :disabled="!puedeMarcarTarea(t) || trabajando"
+            :class="['text-base', t.estado === 'COMPLETADA' ? 'text-green-600' : 'text-slate-400', puedeMarcarTarea(t) ? 'hover:text-violet-700' : '']"
             :aria-label="t.estado === 'COMPLETADA' ? `Reabrir ${t.nombre}` : `Completar ${t.nombre}`"
             :aria-pressed="t.estado === 'COMPLETADA'"
             data-test="tarea-toggle"
@@ -358,6 +406,7 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
             <i :class="t.estado === 'COMPLETADA' ? 'pi pi-check-square' : 'pi pi-stop'" />
           </button>
           <span :class="t.estado === 'COMPLETADA' ? 'text-slate-400 line-through' : 'text-slate-700'">{{ t.nombre }}</span>
+          <span class="text-xs tabular-nums text-slate-400">{{ Math.round(t.peso) }}%</span>
           <span
             class="text-xs text-slate-500"
             data-test="tarea-estado"
@@ -371,7 +420,7 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
             class="text-xs text-green-700"
           >Cerrada el {{ formatoFecha(t.cerradoAt.slice(0, 10)) }}</span>
           <Button
-            v-if="puedeEditarTarea(t)"
+            v-if="puedePlanificarTareas"
             label="Editar"
             size="small"
             severity="secondary"
@@ -381,7 +430,7 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
             @click="abrirTarea(t)"
           />
           <Button
-            v-if="puedeEditarTarea(t)"
+            v-if="puedePlanificarTareas"
             icon="pi pi-trash"
             size="small"
             severity="danger"
@@ -401,7 +450,7 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
         </li>
       </ul>
       <Button
-        v-if="puedeOperar"
+        v-if="puedePlanificarTareas"
         label="Nueva tarea"
         icon="pi pi-plus"
         class="mt-2"

@@ -20,7 +20,7 @@ import { Resultado } from '../entities/resultado.entity';
 import { Tarea } from '../entities/tarea.entity';
 import { codigoPg, esViolacionFk } from '../utils/errores-pg';
 import { esFechaValida, estadoSinRetraso, hoyIso } from '../utils/estado-efectivo';
-import { pesosAlAgregar, pesosTrasEliminar, redondearPeso } from '../utils/pesos';
+import { pesosAlAgregar, pesosAlFijar, pesosTrasEliminar, redondearPeso } from '../utils/pesos';
 
 const MSG_DUPLICADA = 'Ya existe una actividad con ese código en el resultado.';
 
@@ -54,6 +54,9 @@ export class ActividadesService {
     if (dto.tipoCronograma === 'CONTINUO' && sesiones.length > 0) {
       throw new BadRequestException('Una actividad continua no lleva sesiones; solo las actividades discretas.');
     }
+    if (dto.tipoCronograma === 'DISCRETO' && sesiones.length === 0) {
+      throw new BadRequestException('Una actividad discreta necesita al menos una sesión programada.');
+    }
     this.validarSesiones(sesiones, dto.fechaInicio, dto.fechaFin);
 
     const hermanos = await this.actividades.find({ where: { resultadoId }, select: { id: true, peso: true } });
@@ -80,6 +83,7 @@ export class ActividadesService {
     const proyecto = await this.proyectoEditable(proyectoId);
     const a = await this.actividad(proyectoId, actividadId);
 
+    const pesoNuevo = dto.peso;
     Object.assign(a, dto);
     this.validarFechas(a.fechaInicio, a.fechaFin, proyecto);
     if (dto.responsableId) await this.validarResponsable(proyectoId, dto.responsableId);
@@ -91,7 +95,12 @@ export class ActividadesService {
     // Si se amplió el plazo de una actividad que estaba retrasada, deja de estarlo
     if (a.estado === 'RETRASADA' && a.fechaFin >= hoyIso()) a.estado = estadoSinRetraso(a.cumplimientoPct);
     try {
-      return await this.actividades.save(a);
+      const guardada = await this.actividades.save(a);
+      if (pesoNuevo !== undefined) {
+        await this.fijarPeso(guardada.resultadoId, guardada.id, pesoNuevo);
+        return await this.actividades.findOneByOrFail({ id: guardada.id });
+      }
+      return guardada;
     } catch (e) {
       if (codigoPg(e) === '23505') throw new ConflictException(MSG_DUPLICADA);
       throw e;
@@ -181,10 +190,14 @@ export class ActividadesService {
     if (nTareas > 0 && estado === 'COMPLETADA') {
       throw new UnprocessableEntityException('Con tareas, completa cada una para llegar al 100 % de la actividad.');
     }
+    if (nTareas === 0 && estado === 'COMPLETADA') {
+      throw new UnprocessableEntityException(
+        'Sin tareas, el 100 % se alcanza enviando un avance con evidencia para revisión del supervisor o administrador.',
+      );
+    }
 
     a.estado = estado;
-    if (estado === 'COMPLETADA') a.cumplimientoPct = 100;
-    else if (estado === 'PENDIENTE') a.cumplimientoPct = 0;
+    if (estado === 'PENDIENTE') a.cumplimientoPct = 0;
     const hoy = hoyIso();
     if (estado === 'PENDIENTE') {
       a.fechaRealInicio = null;
@@ -227,6 +240,15 @@ export class ActividadesService {
   async igualarPesos(resultadoId: string): Promise<void> {
     const hermanos = await this.actividades.find({ where: { resultadoId }, order: { codigo: 'ASC' } });
     const pesos = pesosTrasEliminar(hermanos.length);
+    for (let i = 0; i < hermanos.length; i++) {
+      await this.actividades.update(hermanos[i]!.id, { peso: pesos[i]! });
+    }
+  }
+
+  private async fijarPeso(resultadoId: string, actividadId: string, peso: number): Promise<void> {
+    const hermanos = await this.actividades.find({ where: { resultadoId }, order: { codigo: 'ASC' } });
+    const idx = hermanos.findIndex((h) => h.id === actividadId);
+    const pesos = pesosAlFijar(hermanos.map((h) => Number(h.peso)), idx, peso);
     for (let i = 0; i < hermanos.length; i++) {
       await this.actividades.update(hermanos[i]!.id, { peso: pesos[i]! });
     }

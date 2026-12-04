@@ -9,7 +9,7 @@ import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import { computed, reactive, ref, watch } from 'vue';
 import type { TecnicoProyecto } from '@/api/equipo';
-import { crearActividad, editarActividad, type Actividad, type TipoCronograma } from '@/api/marcoLogico';
+import { crearActividad, editarActividad, type Actividad, type Indicador, type TipoCronograma } from '@/api/marcoLogico';
 import { formatoFecha } from '@/utils/formato';
 import { mensajeDeError } from '@/utils/errores';
 
@@ -19,6 +19,8 @@ const props = defineProps<{
   resultadoCodigo: string;
   sugerencia: string;
   equipo: TecnicoProyecto[];
+  /** Indicadores del resultado (vínculo opcional actividad → IOV). */
+  indicadores?: Indicador[];
   /** Periodo del proyecto: las fechas de la actividad deben quedar dentro. */
   periodo: { inicio: string; fin: string };
   inicial?: Actividad | null;
@@ -45,8 +47,12 @@ const form = reactive({
   unidadMeta: '',
   fuentes: '',
   peso: null as number | null,
+  iovId: null as string | null,
   sesionesTexto: '',
 });
+const opcionesIov = computed(() =>
+  (props.indicadores ?? []).map((i) => ({ id: i.id, label: `${i.codigo} · ${i.descripcion.slice(0, 60)}` })),
+);
 const gen = reactive({ primera: '', cadaDias: 7 as number | null, cantidad: 4 as number | null });
 const enviado = ref(false);
 const guardando = ref(false);
@@ -67,12 +73,13 @@ watch(visible, (abierto) => {
       unidadMeta: props.inicial.unidadMeta ?? '',
       fuentes: props.inicial.fuentesVerificacion ?? '',
       peso: props.inicial.peso ?? null,
+      iovId: props.inicial.iovId ?? null,
       sesionesTexto: '',
     });
   } else {
     Object.assign(form, {
       codigo: props.sugerencia, nombre: '', descripcion: '', tipo: 'CONTINUO', fechaInicio: props.periodo.inicio,
-      fechaFin: props.periodo.fin, responsableId: null, meta: null, unidadMeta: '', fuentes: '', peso: null, sesionesTexto: '',
+      fechaFin: props.periodo.fin, responsableId: null, meta: null, unidadMeta: '', fuentes: '', peso: null, iovId: null, sesionesTexto: '',
     });
   }
   Object.assign(gen, { primera: '', cadaDias: 7, cantidad: 4 });
@@ -106,10 +113,13 @@ const errores = computed(() => {
     e.fechas = `Las fechas deben estar dentro del periodo del proyecto (${formatoFecha(props.periodo.inicio)} a ${formatoFecha(props.periodo.fin)}).`;
   }
   if (!editando.value && form.tipo === 'DISCRETO') {
-    const mal = sesiones.value.find((s) => !FECHA.test(s));
-    const fuera = sesiones.value.find((s) => s < form.fechaInicio || s > form.fechaFin);
-    if (mal) e.sesiones = `"${mal}" no tiene el formato AAAA-MM-DD.`;
-    else if (fuera) e.sesiones = `La sesión del ${fuera} está fuera del cronograma de la actividad.`;
+    if (sesiones.value.length === 0) e.sesiones = 'Programa al menos una sesión (genera fechas o escríbelas).';
+    else {
+      const mal = sesiones.value.find((s) => !FECHA.test(s));
+      const fuera = sesiones.value.find((s) => s < form.fechaInicio || s > form.fechaFin);
+      if (mal) e.sesiones = `"${mal}" no tiene el formato AAAA-MM-DD.`;
+      else if (fuera) e.sesiones = `La sesión del ${fuera} está fuera del cronograma de la actividad.`;
+    }
   }
   return e;
 });
@@ -132,6 +142,7 @@ async function guardar() {
         unidadMeta: form.unidadMeta.trim() || undefined,
         fuentesVerificacion: form.fuentes.trim() || undefined,
         ...(form.peso === null ? {} : { peso: form.peso }),
+        iovId: form.iovId || undefined,
       });
     } else {
       await crearActividad(props.proyectoId, props.resultadoId, {
@@ -146,6 +157,7 @@ async function guardar() {
         ...(form.unidadMeta.trim() ? { unidadMeta: form.unidadMeta.trim() } : {}),
         ...(form.fuentes.trim() ? { fuentesVerificacion: form.fuentes.trim() } : {}),
         ...(form.peso === null ? {} : { peso: form.peso }),
+        ...(form.iovId ? { iovId: form.iovId } : {}),
         ...(form.tipo === 'DISCRETO' && sesiones.value.length ? { sesiones: sesiones.value } : {}),
       });
     }
@@ -407,6 +419,32 @@ async function guardar() {
         >
           El proyecto aún no tiene técnicos asignados.
         </p>
+        <p
+          v-else-if="!form.responsableId"
+          class="text-xs text-amber-700"
+        >
+          Sin responsable nadie podrá reportar avances de esta actividad.
+        </p>
+      </div>
+      <div
+        v-if="opcionesIov.length"
+        class="flex flex-col gap-1.5"
+      >
+        <label
+          for="act-iov"
+          class="text-sm font-medium text-slate-700"
+        >Indicador al que contribuye (opcional)</label>
+        <Select
+          v-model="form.iovId"
+          input-id="act-iov"
+          :options="opcionesIov"
+          option-label="label"
+          option-value="id"
+          placeholder="Sin vincular"
+          show-clear
+          :disabled="guardando"
+          data-test="act-iov"
+        />
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div class="flex min-w-0 flex-col gap-1.5">

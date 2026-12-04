@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import type { TecnicoProyecto } from '@/api/equipo';
 import type { Actividad, Indicador, Resultado } from '@/api/marcoLogico';
 import { formatoNumero } from '@/utils/formato';
+import { pesosDesbalanceados, promedioPonderado, sumaPesos } from '@/utils/pesos';
 import ActividadItem from './ActividadItem.vue';
 import AvancesDialog, { type ObjetivoAvance } from './AvancesDialog.vue';
 import HistorialDialog from './HistorialDialog.vue';
@@ -47,11 +48,14 @@ const puedeOperar = (responsableId: string | null) =>
 /** SGP-95: cumplimiento del resultado, según los avances aprobados de sus indicadores. */
 const cumplimiento = computed(() => Number(props.resultado.cumplimientoPct) || 0);
 const tono = (pct: number) => (pct >= 100 ? 'completado' : 'normal');
-/** Avance de las actividades del resultado: promedio de su avance. */
-const avance = computed(() => {
-  const a = props.resultado.actividades;
-  return a.length ? a.reduce((s, x) => s + x.cumplimientoPct, 0) / a.length : 0;
-});
+/** Avance de las actividades del resultado: promedio ponderado por peso. */
+const avance = computed(() => promedioPonderado(props.resultado.actividades));
+const sumaPesoIov = computed(() => sumaPesos(props.resultado.indicadores));
+const sumaPesoAct = computed(() => sumaPesos(props.resultado.actividades));
+const iovDesbalance = computed(() => pesosDesbalanceados(props.resultado.indicadores));
+const actDesbalance = computed(() => pesosDesbalanceados(props.resultado.actividades));
+const iovSinResponsable = computed(() => props.resultado.indicadores.filter((i) => !i.responsableId).length);
+const actSinResponsable = computed(() => props.resultado.actividades.filter((a) => !a.responsableId).length);
 /** SGP-82 (RN-10): solo el técnico responsable registra avances, y nunca en un proyecto cerrado. */
 const puedeRegistrar = (responsableId: string | null | undefined) =>
   !props.proyectoCerrado && props.esTecnico && !!responsableId && responsableId === props.usuarioId;
@@ -86,6 +90,10 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="rounded-md bg-violet-700 px-2 py-0.5 text-xs font-semibold text-white">{{ resultado.codigo }}</span>
+            <span
+              class="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium tabular-nums text-slate-600"
+              title="Peso bajo el objetivo específico"
+            >Peso {{ Math.round(resultado.peso) }}%</span>
             <template v-if="puedeEditar">
               <Button
                 icon="pi pi-pencil"
@@ -137,7 +145,7 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
           </div>
           <div>
             <p class="mb-1 flex justify-between text-xs text-slate-500">
-              <span title="Promedio del avance operativo de las actividades">Avance de trabajo</span>
+              <span title="Promedio ponderado del avance de las actividades">Avance de trabajo</span>
               <span class="font-medium tabular-nums text-slate-700">{{ Math.round(avance) }}%</span>
             </p>
             <BarraAvance
@@ -151,6 +159,24 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
             data-test="retrasadas"
           >
             <i class="pi pi-exclamation-triangle mr-1 text-[10px]" />{{ retrasadas }} {{ retrasadas === 1 ? 'actividad retrasada' : 'actividades retrasadas' }}
+          </p>
+          <p
+            v-if="iovDesbalance || actDesbalance"
+            class="mt-1.5 text-xs font-medium text-amber-700"
+            data-test="aviso-pesos"
+          >
+            <i class="pi pi-info-circle mr-1 text-[10px]" />
+            <template v-if="iovDesbalance">Indicadores suman {{ sumaPesoIov }}% (deben ser 100). </template>
+            <template v-if="actDesbalance">Actividades suman {{ sumaPesoAct }}% (deben ser 100).</template>
+          </p>
+          <p
+            v-if="iovSinResponsable || actSinResponsable"
+            class="mt-1.5 text-xs font-medium text-amber-700"
+            data-test="aviso-responsables"
+          >
+            <i class="pi pi-user mr-1 text-[10px]" />
+            <template v-if="iovSinResponsable">{{ iovSinResponsable }} indicador(es) sin responsable. </template>
+            <template v-if="actSinResponsable">{{ actSinResponsable }} actividad(es) sin responsable.</template>
           </p>
         </div>
       </div>
@@ -197,6 +223,9 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
               <th class="px-3 py-2 font-medium">
                 Indicador / responsable
               </th>
+              <th class="w-20 px-3 py-2 font-medium">
+                Peso
+              </th>
               <th class="w-32 px-3 py-2 font-medium">
                 Meta
               </th>
@@ -223,7 +252,12 @@ const retrasadas = computed(() => props.resultado.actividades.filter((a) => a.es
               </td>
               <td class="px-3 py-2 text-slate-700">
                 {{ i.descripcion }}
-                <span class="mt-1 block text-xs text-slate-500">Responsable: {{ i.responsableId ? nombres.get(i.responsableId) ?? 'Técnico fuera del equipo activo' : 'Sin asignar' }}</span>
+                <span
+                  :class="['mt-1 block text-xs', i.responsableId ? 'text-slate-500' : 'font-medium text-amber-700']"
+                >Responsable: {{ i.responsableId ? nombres.get(i.responsableId) ?? 'Técnico fuera del equipo activo' : 'Sin asignar' }}</span>
+              </td>
+              <td class="whitespace-nowrap px-3 py-2 text-xs tabular-nums text-slate-600">
+                {{ Math.round(i.peso) }}%
               </td>
               <td class="px-3 py-2 text-slate-800">
                 <span class="font-semibold tabular-nums">{{ formatoNumero(i.meta) }}</span> {{ i.unidad }}

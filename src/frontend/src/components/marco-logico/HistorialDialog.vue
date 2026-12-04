@@ -119,13 +119,18 @@ const valorTexto = (valor: number | null, unidad: string | null) => (valor === n
         class="rounded-lg bg-slate-50 p-4 text-center text-sm text-slate-500"
         data-test="sin-historial"
       >
-        Todavía no hay avances enviados.
+        Todavía no hay avances en el historial (borradores no aparecen aquí hasta enviarlos a revisión).
       </p>
+      <template v-else>
+        <p
+          v-if="historial.avances.some((a) => a.estado === 'ENVIADO')"
+          class="mb-3 rounded-md bg-sky-50 px-3 py-2 text-xs text-sky-900 ring-1 ring-inset ring-sky-200"
+          data-test="aviso-historial-revision"
+        >
+          Hay avances <strong>en revisión</strong> esperando aprobación u observación.
+        </p>
 
-      <ol
-        v-else
-        class="space-y-4"
-      >
+        <ol class="space-y-4">
         <li
           v-for="(a, n) in historial.avances"
           :key="a.id"
@@ -154,6 +159,13 @@ const valorTexto = (valor: number | null, unidad: string | null) => (valor === n
               data-test="estado-historial"
             >{{ ESTADOS[a.estado].label }}</span>
           </div>
+          <p
+            v-if="a.estado === 'ENVIADO'"
+            class="mt-2 rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900"
+            data-test="historial-espera"
+          >
+            <i class="pi pi-clock mr-1 text-xs" />En espera de revisión del supervisor o administrador.
+          </p>
           <p
             v-if="a.descripcion"
             class="mt-2 whitespace-pre-line text-sm text-slate-700"
@@ -214,6 +226,7 @@ const valorTexto = (valor: number | null, unidad: string | null) => (valor === n
           </ol>
         </li>
       </ol>
+      </template>
     </template>
   </Dialog>
 </template>

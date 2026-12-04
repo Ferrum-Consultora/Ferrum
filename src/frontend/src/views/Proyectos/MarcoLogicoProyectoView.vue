@@ -27,6 +27,7 @@ import ResultadoDialog from '@/components/marco-logico/ResultadoDialog.vue';
 import { useAuthStore } from '@/stores/auth';
 import { mensajeDeError } from '@/utils/errores';
 import { formatoFecha } from '@/utils/formato';
+import { pesosDesbalanceados, promedioPonderado, sumaPesos } from '@/utils/pesos';
 import { ESTADOS_PROYECTO } from './estadoProyecto';
 
 /**
@@ -64,7 +65,6 @@ const estado = computed(() => (arbol.value ? ESTADOS_PROYECTO[arbol.value.proyec
 const totales = computed(() => {
   const rs = arbol.value?.resultados ?? [];
   const actividades = rs.flatMap((r) => r.actividades);
-  const avance = actividades.length ? actividades.reduce((s, a) => s + a.cumplimientoPct, 0) / actividades.length : 0;
   return {
     objetivos: objetivos.value.length,
     resultados: rs.length,
@@ -72,7 +72,32 @@ const totales = computed(() => {
     actividades: actividades.length,
     retrasadas: actividades.filter((a) => a.estadoEfectivo === 'RETRASADA').length,
     completadas: actividades.filter((a) => a.estadoEfectivo === 'COMPLETADA').length,
-    avance,
+    avance: promedioPonderado(actividades),
+  };
+});
+
+/** Checklist de coherencia del plan (solo Admin / vista completa). */
+const checklistPlan = computed(() => {
+  const rs = arbol.value?.resultados ?? [];
+  const actos = rs.flatMap((r) => r.actividades);
+  const iovs = rs.flatMap((r) => r.indicadores);
+  const items = [
+    { ok: objetivos.value.length > 0, texto: 'Al menos un objetivo específico' },
+    { ok: rs.length > 0, texto: 'Al menos un resultado vinculado a un OE' },
+    { ok: iovs.length > 0, texto: 'Al menos un indicador (I.O.V.)' },
+    { ok: actos.length > 0, texto: 'Al menos una actividad' },
+    { ok: iovs.every((i) => !!i.responsableId), texto: 'Todos los indicadores con responsable' },
+    { ok: actos.every((a) => !!a.responsableId), texto: 'Todas las actividades con responsable' },
+    {
+      ok: actos.filter((a) => a.tipoCronograma === 'DISCRETO').every((a) => a.sesiones.length > 0),
+      texto: 'Actividades discretas con sesiones programadas',
+    },
+  ];
+  return {
+    items,
+    listos: items.filter((i) => i.ok).length,
+    total: items.length,
+    completo: items.every((i) => i.ok),
   };
 });
 
@@ -122,12 +147,10 @@ const gruposPlan = computed(() => {
     return {
       oe,
       resultados,
-      cumplimiento: resultados.length
-        ? resultados.reduce((s, r) => s + (Number(r.cumplimientoPct) || 0), 0) / resultados.length
-        : 0,
-      avanceTrabajo: actos.length
-        ? actos.reduce((s, a) => s + a.cumplimientoPct, 0) / actos.length
-        : 0,
+      cumplimiento: promedioPonderado(resultados.map((r) => ({ cumplimientoPct: Number(r.cumplimientoPct) || 0, peso: r.peso }))),
+      avanceTrabajo: promedioPonderado(actos),
+      pesosOk: !pesosDesbalanceados(resultados),
+      sumaPesos: sumaPesos(resultados),
     };
   };
   if (!objetivos.value.length) return [enriquecer(null, rs)];
@@ -384,8 +407,38 @@ watch(() => props.id, () => cargar(), { immediate: true });
         >
           <strong>Dos porcentajes distintos:</strong>
           el <em>cumplimiento con evidencia</em> mueve indicadores y cuotas;
-          el <em>avance de trabajo</em> refleja el día a día de las actividades y no habilita desembolsos.
+          el <em>avance de trabajo</em> (ponderado por peso de actividades) refleja el día a día y no habilita desembolsos.
         </p>
+
+        <div
+          v-if="puedeEditar"
+          class="mt-4 rounded-lg border border-slate-200 bg-slate-50/80 p-3"
+          data-test="checklist-plan"
+        >
+          <p class="text-sm font-medium text-slate-800">
+            Checklist del plan
+            <span class="ml-1 font-normal tabular-nums text-slate-500">({{ checklistPlan.listos }}/{{ checklistPlan.total }})</span>
+          </p>
+          <ul class="mt-2 space-y-1 text-xs text-slate-600">
+            <li
+              v-for="(item, i) in checklistPlan.items"
+              :key="i"
+              class="flex items-start gap-2"
+            >
+              <i
+                :class="item.ok ? 'pi pi-check-circle text-green-600' : 'pi pi-circle text-slate-300'"
+                class="mt-0.5"
+              />
+              <span :class="item.ok ? 'text-slate-700' : 'text-slate-500'">{{ item.texto }}</span>
+            </li>
+          </ul>
+          <p
+            v-if="checklistPlan.completo"
+            class="mt-2 text-xs font-medium text-green-700"
+          >
+            El plan cumple los requisitos mínimos de coherencia.
+          </p>
+        </div>
 
         <p
           v-if="soloMias"
@@ -431,6 +484,8 @@ watch(() => props.id, () => cargar(), { immediate: true });
             label="Nuevo resultado"
             icon="pi pi-plus"
             size="small"
+            :disabled="objetivos.length === 0"
+            :title="objetivos.length === 0 ? 'Primero crea un objetivo específico' : undefined"
             data-test="nuevo-resultado"
             @click="abrirResultado()"
           />
@@ -481,13 +536,17 @@ watch(() => props.id, () => cargar(), { immediate: true });
                 v-if="grupo.oe || grupo.resultados.length"
                 class="mt-2 flex flex-wrap gap-4 text-xs text-slate-600"
               >
-                <span title="Promedio del cumplimiento con evidencia de sus resultados">
+                <span title="Cumplimiento con evidencia ponderado por peso de resultados">
                   Cumplimiento OE: <strong class="tabular-nums text-slate-800">{{ Math.round(grupo.cumplimiento) }}%</strong>
                 </span>
-                <span title="Promedio del avance de trabajo de sus actividades">
+                <span title="Avance de trabajo ponderado por peso de actividades">
                   Trabajo OE: <strong class="tabular-nums text-slate-800">{{ Math.round(grupo.avanceTrabajo) }}%</strong>
                 </span>
                 <span>{{ grupo.resultados.length }} resultado{{ grupo.resultados.length === 1 ? '' : 's' }}</span>
+                <span
+                  v-if="grupo.resultados.length && !grupo.pesosOk"
+                  class="font-medium text-amber-700"
+                >Pesos Σ={{ grupo.sumaPesos }}% (deben ser 100)</span>
               </div>
             </div>
             <div
@@ -584,6 +643,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
         :resultado-codigo="seleccionado?.codigo ?? ''"
         :sugerencia="siguienteActividad"
         :equipo="equipo"
+        :indicadores="seleccionado?.indicadores ?? []"
         :periodo="{ inicio: arbol.proyecto.fechaInicio, fin: arbol.proyecto.fechaFin }"
         :inicial="actividadEditando"
         @guardado="recargar"

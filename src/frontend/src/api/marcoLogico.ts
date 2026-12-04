@@ -128,6 +128,8 @@ export interface NuevaActividad {
   fuentesVerificacion?: string;
   /** Peso en el avance del resultado. Si se omite, el sistema reparte Σ=100. */
   peso?: number;
+  /** Indicador del mismo resultado al que contribuye (opcional). */
+  iovId?: string;
   /** Solo actividades DISCRETAS: fechas YYYY-MM-DD. */
   sesiones?: string[];
 }
@@ -223,6 +225,16 @@ export async function marcarSesion(
   const { data } = await http.patch<Actividad>(`${base(proyectoId)}/actividades/${actividadId}/sesiones/${sesionId}`, {
     realizada,
   });
+  return data;
+}
+
+/** Administrador: agrega fechas de sesión a una actividad discreta. */
+export async function agregarSesiones(
+  proyectoId: string,
+  actividadId: string,
+  fechas: string[],
+): Promise<Sesion[]> {
+  const { data } = await http.post<Sesion[]>(`${base(proyectoId)}/actividades/${actividadId}/sesiones`, { fechas });
   return data;
 }
 

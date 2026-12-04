@@ -186,14 +186,25 @@ describe('MarcoLogicoProyectoView (SGP-9, 10, 81, 111, 113)', () => {
     expect(wrapper.find('[data-test="actividad-A.1.1"] [data-test="avance-input"]').exists()).toBe(false);
   });
 
-  it('el Técnico responsable completa una tarea', async () => {
+  it('el Técnico responsable completa una tarea pero no planifica (crear/editar/eliminar)', async () => {
     api.cambiarEstadoTarea.mockResolvedValue({});
     const wrapper = await montar('tecnico');
+
+    expect(wrapper.find('[data-test="nueva-tarea"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="editar-tarea"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="eliminar-tarea"]').exists()).toBe(false);
 
     await wrapper.get('[data-test="tarea-toggle"]').trigger('click');
     await flushPromises();
 
     expect(api.cambiarEstadoTarea).toHaveBeenCalledWith('p-1', 't-1', 'COMPLETADA');
+  });
+
+  it('el Administrador sí puede planificar tareas', async () => {
+    const wrapper = await montar('administrador');
+    expect(wrapper.find('[data-test="nueva-tarea"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="editar-tarea"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="eliminar-tarea"]').exists()).toBe(true);
   });
 
   it('CP-24: lista tres tareas con su descripción, estado y responsable', async () => {

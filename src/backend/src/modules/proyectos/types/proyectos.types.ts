@@ -18,7 +18,7 @@ export interface ProyectoResumen {
    */
   cumplimientoIndicadoresPct: string;
   /**
-   * Avance operativo de trabajo (0–100): promedio de `actividades.cumplimiento_pct`.
+   * Avance operativo de trabajo (0–100): promedio ponderado por `actividades.peso`.
    * No habilita cuotas ni sustituye el cumplimiento formal.
    */
   avanceTrabajoPct: string;

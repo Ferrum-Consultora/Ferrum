@@ -55,3 +55,46 @@ export function pesosAlAgregar(
 export function pesosTrasEliminar(cantidadRestante: number): number[] {
   return repartirIgual(cantidadRestante);
 }
+
+/**
+ * Fija el peso de un hermano y reparte el resto (100 − fijo) entre los demás.
+ * Si los demás tenían peso, se respeta la proporción; si no, partes iguales.
+ */
+export function pesosAlFijar(pesosActuales: number[], indiceFijo: number, pesoFijo: number): number[] {
+  const n = pesosActuales.length;
+  if (n <= 0 || indiceFijo < 0 || indiceFijo >= n) {
+    throw new UnprocessableEntityException('No se pudo recalcular el peso del grupo.');
+  }
+  const fijo = redondearPeso(pesoFijo);
+  if (fijo < 0 || fijo > 100) {
+    throw new UnprocessableEntityException('El peso debe estar entre 0 y 100.');
+  }
+  if (n === 1) return [100];
+
+  const resto = redondearPeso(100 - fijo);
+  const otrosIdx = pesosActuales.map((_, i) => i).filter((i) => i !== indiceFijo);
+  const sumaOtros = otrosIdx.reduce((s, i) => s + Number(pesosActuales[i] ?? 0), 0);
+  const salida = [...pesosActuales];
+  salida[indiceFijo] = fijo;
+
+  if (resto === 0) {
+    for (const i of otrosIdx) salida[i] = 0;
+    return salida.map(redondearPeso);
+  }
+
+  if (sumaOtros <= 0) {
+    const partes = repartirIgual(otrosIdx.length);
+    otrosIdx.forEach((i, k) => {
+      salida[i] = redondearPeso((partes[k]! * resto) / 100);
+    });
+  } else {
+    for (const i of otrosIdx) {
+      salida[i] = redondearPeso((Number(pesosActuales[i]) * resto) / sumaOtros);
+    }
+  }
+
+  const sumaParcial = redondearPeso(salida.reduce((s, p, i) => (i === indiceFijo ? s : s + p), 0));
+  const ultimo = otrosIdx[otrosIdx.length - 1]!;
+  salida[ultimo] = redondearPeso(salida[ultimo]! + (resto - sumaParcial));
+  return salida.map(redondearPeso);
+}

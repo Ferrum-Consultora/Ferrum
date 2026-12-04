@@ -1,4 +1,4 @@
-import { pesosAlAgregar, pesosTrasEliminar, repartirIgual } from './pesos';
+import { pesosAlAgregar, pesosAlFijar, pesosTrasEliminar, repartirIgual } from './pesos';
 
 describe('pesos (Σ=100)', () => {
   it('reparte en partes iguales ajustando la última', () => {
@@ -28,5 +28,12 @@ describe('pesos (Σ=100)', () => {
   it('tras eliminar reequilibra los que quedan', () => {
     expect(pesosTrasEliminar(2)).toEqual([50, 50]);
     expect(pesosTrasEliminar(0)).toEqual([]);
+  });
+
+  it('al fijar un peso redistribuye el resto sin igualar todo', () => {
+    const r = pesosAlFijar([50, 50], 0, 70);
+    expect(r[0]).toBe(70);
+    expect(r[1]).toBe(30);
+    expect(r.reduce((s, n) => s + n, 0)).toBeCloseTo(100, 2);
   });
 });

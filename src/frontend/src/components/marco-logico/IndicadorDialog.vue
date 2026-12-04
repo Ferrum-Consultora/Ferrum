@@ -289,6 +289,12 @@ async function guardar() {
           show-clear
           :disabled="guardando"
         />
+        <p
+          v-if="!form.responsableId"
+          class="text-xs text-amber-700"
+        >
+          Sin responsable nadie podrá reportar avances de este indicador.
+        </p>
       </div>
       <div class="flex items-end justify-end gap-2 sm:col-span-2">
         <Button

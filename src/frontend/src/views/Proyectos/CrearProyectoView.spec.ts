@@ -5,11 +5,15 @@ import ToastService from 'primevue/toastservice';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CrearProyectoView from './CrearProyectoView.vue';
 
-const { crearProyecto, toastAdd } = vi.hoisted(() => ({ crearProyecto: vi.fn(), toastAdd: vi.fn() }));
+const { crearProyecto, toastAdd, routerPush } = vi.hoisted(() => ({
+  crearProyecto: vi.fn(),
+  toastAdd: vi.fn(),
+  routerPush: vi.fn(),
+}));
 vi.mock('@/api/proyectos', () => ({ crearProyecto }));
 
 vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: toastAdd }) }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }));
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: routerPush, back: vi.fn() }) }));
 
 type Vm = {
   form: { codigo: string; nombre: string; fechaInicio: Date | null; fechaFin: Date | null };
@@ -17,7 +21,7 @@ type Vm = {
 
 async function montarConDatos(datos: Partial<Vm['form']> = {}) {
   const wrapper = mount(CrearProyectoView, {
-    global: { plugins: [PrimeVue, ToastService], stubs: { Select: true, DatePicker: true } },
+    global: { plugins: [PrimeVue, ToastService], stubs: { Select: true, DatePicker: true, Textarea: true } },
   });
   Object.assign((wrapper.vm as unknown as Vm).form, {
     codigo: 'PRY-2026-001',
@@ -33,8 +37,12 @@ async function montarConDatos(datos: Partial<Vm['form']> = {}) {
 describe('CrearProyectoView', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('envía el DTO con las fechas en formato YYYY-MM-DD', async () => {
-    crearProyecto.mockResolvedValue({ codigo: 'PRY-2026-001', nombre: 'Fortalecimiento familiar' });
+  it('envía el DTO con las fechas en formato YYYY-MM-DD y abre el plan', async () => {
+    crearProyecto.mockResolvedValue({
+      id: 'p-nuevo',
+      codigo: 'PRY-2026-001',
+      nombre: 'Fortalecimiento familiar',
+    });
     const wrapper = await montarConDatos();
     await wrapper.get('[data-test="form-proyecto"]').trigger('submit');
     await flushPromises();
@@ -45,6 +53,7 @@ describe('CrearProyectoView', () => {
       fechaInicio: '2026-01-10',
       fechaFin: '2026-12-31',
     });
+    expect(routerPush).toHaveBeenCalledWith({ name: 'proyecto-plan', params: { id: 'p-nuevo' } });
   });
 
   it('no envía si la fecha de fin es anterior a la de inicio', async () => {

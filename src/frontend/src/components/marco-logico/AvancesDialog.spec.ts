@@ -111,6 +111,8 @@ describe('AvancesDialog (SGP-82)', () => {
     await flushPromises();
     expect(api.enviarAvance).toHaveBeenCalledWith('p-1', 'av-1');
     expect(wrapper.get('[data-test="avance-estado"]').text()).toBe('En revisión');
+    expect(wrapper.get('[data-test="aviso-en-revision"]').text()).toMatch(/en revisión/i);
+    expect(wrapper.get('[data-test="avance-espera"]').text()).toMatch(/espera de revisión/i);
     expect(wrapper.find('[data-test="adjuntar"]').exists()).toBe(false);
   });
 

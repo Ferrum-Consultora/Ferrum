@@ -51,6 +51,8 @@ describe('HistorialDialog (SGP-116)', () => {
     const avances = wrapper.findAll('[data-test="avance-historial"]');
     expect(avances).toHaveLength(3);
     expect(avances.map((a) => a.get('[data-test="estado-historial"]').text())).toEqual(['Aprobado', 'Observado', 'En revisión']);
+    expect(wrapper.get('[data-test="aviso-historial-revision"]').text()).toMatch(/en revisión/i);
+    expect(avances[2].get('[data-test="historial-espera"]').text()).toMatch(/espera de revisión/i);
     expect(avances[0].text()).toContain('revisó Andrea Quispe');
     expect(avances[2].text()).not.toContain('revisó');
     expect(avances[0].get('[data-test="abrir-evidencia"]').text()).toBe('acta.pdf');

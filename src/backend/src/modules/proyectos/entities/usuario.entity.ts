@@ -6,8 +6,8 @@ import { ProyectoEquipo } from './proyecto-equipo.entity';
 /**
  * Roles del sistema:
  * - ADMINISTRADOR: gestiona usuarios, proyectos y marco lógico; ve los paneles (MIS/DSS).
- * - SUPERVISOR: operativo-supervisor; control presupuestario, desembolsos y reportes (ERP).
- * - TECNICO: técnico de campo; registra actividades y avances (TPS).
+ * - SUPERVISOR: consulta proyectos asignados, finanzas (lectura) y reportes; no registra desembolsos/gastos.
+ * - TECNICO: técnico de campo; registra avances, evidencias y estado de actividades a su cargo.
  */
 export enum RolUsuario {
   ADMINISTRADOR = 'ADMINISTRADOR',

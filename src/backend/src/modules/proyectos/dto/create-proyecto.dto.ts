@@ -1,5 +1,6 @@
 import {
   IsNotEmpty,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -41,4 +42,12 @@ export class CreateProyectoDto {
   @Matches(FECHA_ISO, { message: 'fechaFin debe tener el formato YYYY-MM-DD' })
   @Validate(FechaFinNoAnteriorConstraint)
   fechaFin!: string;
+
+  @IsOptional()
+  @IsString()
+  descripcion?: string;
+
+  @IsOptional()
+  @IsString()
+  objetivoGeneral?: string;
 }

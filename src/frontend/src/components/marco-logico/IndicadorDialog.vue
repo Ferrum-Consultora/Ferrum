@@ -8,10 +8,17 @@ import Textarea from 'primevue/textarea';
 import Select from 'primevue/select';
 import type { TecnicoProyecto } from '@/api/equipo';
 import { computed, reactive, ref, watch } from 'vue';
-import { crearIndicador } from '@/api/marcoLogico';
+import { crearIndicador, editarIndicador, type Indicador } from '@/api/marcoLogico';
 import { mensajeDeError } from '@/utils/errores';
 
-const props = defineProps<{ proyectoId: string; resultadoId: string | null; resultadoCodigo: string; sugerencia: string; equipo: TecnicoProyecto[] }>();
+const props = defineProps<{
+  proyectoId: string;
+  resultadoId: string | null;
+  resultadoCodigo: string;
+  sugerencia: string;
+  equipo: TecnicoProyecto[];
+  inicial?: Indicador | null;
+}>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ guardado: [] }>();
 
@@ -28,10 +35,33 @@ const form = reactive({
 const enviado = ref(false);
 const guardando = ref(false);
 const errorServidor = ref<string | null>(null);
+const editando = computed(() => !!props.inicial);
 
 watch(visible, (abierto) => {
   if (!abierto) return;
-  Object.assign(form, { responsableId: null, codigo: props.sugerencia, descripcion: '', unidad: '', lineaBase: 0, meta: null, peso: null, fuenteVerificacion: '' });
+  if (props.inicial) {
+    Object.assign(form, {
+      responsableId: props.inicial.responsableId ?? null,
+      codigo: props.inicial.codigo,
+      descripcion: props.inicial.descripcion,
+      unidad: props.inicial.unidad,
+      lineaBase: props.inicial.lineaBase,
+      meta: props.inicial.meta,
+      peso: props.inicial.peso,
+      fuenteVerificacion: props.inicial.fuenteVerificacion,
+    });
+  } else {
+    Object.assign(form, {
+      responsableId: null,
+      codigo: props.sugerencia,
+      descripcion: '',
+      unidad: '',
+      lineaBase: 0,
+      meta: null,
+      peso: null,
+      fuenteVerificacion: '',
+    });
+  }
   enviado.value = false;
   errorServidor.value = null;
 });
@@ -53,7 +83,7 @@ async function guardar() {
   if (Object.keys(errores.value).length > 0 || !props.resultadoId) return;
   guardando.value = true;
   try {
-    await crearIndicador(props.proyectoId, props.resultadoId, {
+    const dto = {
       ...(form.responsableId ? { responsableId: form.responsableId } : {}),
       codigo: form.codigo.trim(),
       descripcion: form.descripcion.trim(),
@@ -62,7 +92,12 @@ async function guardar() {
       meta: form.meta!,
       ...(form.peso === null ? {} : { peso: form.peso }),
       fuenteVerificacion: form.fuenteVerificacion.trim(),
-    });
+    };
+    if (props.inicial) {
+      await editarIndicador(props.proyectoId, props.resultadoId, props.inicial.id, dto);
+    } else {
+      await crearIndicador(props.proyectoId, props.resultadoId, dto);
+    }
     emit('guardado');
     visible.value = false;
   } catch (e) {
@@ -77,7 +112,7 @@ async function guardar() {
   <Dialog
     v-model:visible="visible"
     modal
-    :header="`Nuevo indicador en ${resultadoCodigo}`"
+    :header="editando ? `Editar indicador · ${resultadoCodigo}` : `Nuevo indicador en ${resultadoCodigo}`"
     class="w-full max-w-xl"
     :closable="!guardando"
   >
@@ -262,7 +297,7 @@ async function guardar() {
         />
         <Button
           type="submit"
-          label="Crear indicador"
+          :label="editando ? 'Guardar cambios' : 'Crear indicador'"
           :loading="guardando"
           data-test="guardar-indicador"
         />

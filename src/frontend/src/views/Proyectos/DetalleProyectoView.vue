@@ -19,21 +19,26 @@ import {
 } from '@/api/equipo';
 import {
   actualizarEstado,
+  eliminarProyecto,
   obtenerProyecto,
   type EstadoProyecto,
   type ProblemDetails,
   type Proyecto,
 } from '@/api/proyectos';
 import { useAuthStore } from '@/stores/auth';
+import { useRouter } from 'vue-router';
 import { ESTADOS_PROYECTO, OPCIONES_ESTADO } from './estadoProyecto';
+import EditarProyectoDialog from '@/components/proyectos/EditarProyectoDialog.vue';
 import SupervisoresProyecto from '@/components/proyectos/SupervisoresProyecto.vue';
 import PresupuestoProyecto from './PresupuestoProyecto.vue';
 
 const props = defineProps<{ id: string }>();
 
 const auth = useAuthStore();
+const router = useRouter();
 const toast = useToast();
 const confirm = useConfirm();
+const dialogoEditar = ref(false);
 
 const proyecto = ref<Proyecto | null>(null);
 const equipo = ref<TecnicoProyecto[]>([]);
@@ -245,6 +250,38 @@ async function cambiarEstado(nuevo: EstadoProyecto) {
   }
 }
 
+function solicitarEliminar() {
+  if (!proyecto.value) return;
+  confirm.require({
+    header: 'Eliminar proyecto',
+    message: `¿Eliminar «${proyecto.value.codigo} · ${proyecto.value.nombre}»? Dejará de aparecer en el listado (se puede recuperar solo desde base de datos).`,
+    icon: 'pi pi-exclamation-triangle',
+    rejectProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+    acceptProps: { label: 'Eliminar', severity: 'danger' },
+    accept: () => confirmarEliminar(),
+  });
+}
+
+async function confirmarEliminar() {
+  try {
+    await eliminarProyecto(props.id);
+    toast.add({
+      severity: 'success',
+      summary: 'Proyecto eliminado',
+      detail: 'El proyecto ya no aparece en el listado.',
+      life: 4000,
+    });
+    await router.push({ name: 'proyectos' });
+  } catch (e) {
+    toast.add({
+      severity: 'error',
+      summary: 'No se pudo eliminar',
+      detail: detalleDe(e) ?? 'Inténtelo de nuevo.',
+      life: 6000,
+    });
+  }
+}
+
 watch(() => proyecto.value?.estado, revertirSeleccion);
 watch(() => props.id, () => cargar(), { immediate: true });
 </script>
@@ -320,22 +357,42 @@ watch(() => props.id, () => cargar(), { immediate: true });
         >
           {{ proyecto.descripcion }}
         </p>
-        <RouterLink
-          v-slot="{ navigate }"
-          :to="{ name: 'marco-logico-proyecto', params: { id: proyecto.id } }"
-          custom
-        >
+        <div class="mt-4 flex flex-wrap gap-2">
+          <RouterLink
+            v-slot="{ navigate }"
+            :to="{ name: 'marco-logico-proyecto', params: { id: proyecto.id } }"
+            custom
+          >
+            <Button
+              label="Ver marco lógico"
+              icon="pi pi-sitemap"
+              size="small"
+              severity="secondary"
+              outlined
+              data-test="ver-marco-logico"
+              @click="navigate"
+            />
+          </RouterLink>
           <Button
-            label="Ver marco lógico"
-            icon="pi pi-sitemap"
+            v-if="!soloLectura"
+            label="Editar datos"
+            icon="pi pi-pencil"
             size="small"
             severity="secondary"
-            outlined
-            class="mt-4"
-            data-test="ver-marco-logico"
-            @click="navigate"
+            data-test="editar-proyecto"
+            @click="dialogoEditar = true"
           />
-        </RouterLink>
+          <Button
+            v-if="!soloLectura"
+            label="Eliminar"
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            outlined
+            data-test="eliminar-proyecto"
+            @click="solicitarEliminar"
+          />
+        </div>
 
         <div class="mt-6 border-t border-slate-100 pt-5">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -537,6 +594,13 @@ watch(() => props.id, () => cargar(), { immediate: true });
       <SupervisoresProyecto
         :proyecto-id="proyecto.id"
         :editable="esAdministrador && !cerrado"
+      />
+
+      <EditarProyectoDialog
+        v-if="proyecto"
+        v-model:visible="dialogoEditar"
+        :proyecto="proyecto"
+        @guardado="(p) => { proyecto = p; toast.add({ severity: 'success', summary: 'Proyecto actualizado', detail: 'Se guardaron los cambios.', life: 4000 }); }"
       />
     </template>
   </div>

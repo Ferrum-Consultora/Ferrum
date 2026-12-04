@@ -5,10 +5,15 @@ import InputText from 'primevue/inputtext';
 import Message from 'primevue/message';
 import Textarea from 'primevue/textarea';
 import { computed, reactive, ref, watch } from 'vue';
-import { crearResultado } from '@/api/marcoLogico';
+import { crearResultado, editarResultado, type Resultado } from '@/api/marcoLogico';
 import { mensajeDeError } from '@/utils/errores';
 
-const props = defineProps<{ proyectoId: string; sugerencia: string }>();
+const props = defineProps<{
+  proyectoId: string;
+  sugerencia: string;
+  /** Si viene, el diálogo edita ese resultado en lugar de crear uno nuevo. */
+  inicial?: Resultado | null;
+}>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ guardado: [] }>();
 
@@ -16,11 +21,12 @@ const form = reactive({ codigo: '', descripcion: '' });
 const enviado = ref(false);
 const guardando = ref(false);
 const errorServidor = ref<string | null>(null);
+const editando = computed(() => !!props.inicial);
 
 watch(visible, (abierto) => {
   if (!abierto) return;
-  form.codigo = props.sugerencia;
-  form.descripcion = '';
+  form.codigo = props.inicial?.codigo ?? props.sugerencia;
+  form.descripcion = props.inicial?.descripcion ?? '';
   enviado.value = false;
   errorServidor.value = null;
 });
@@ -36,7 +42,9 @@ async function guardar() {
   if (errores.value.codigo || errores.value.descripcion) return;
   guardando.value = true;
   try {
-    await crearResultado(props.proyectoId, { codigo: form.codigo.trim(), descripcion: form.descripcion.trim() });
+    const dto = { codigo: form.codigo.trim(), descripcion: form.descripcion.trim() };
+    if (props.inicial) await editarResultado(props.proyectoId, props.inicial.id, dto);
+    else await crearResultado(props.proyectoId, dto);
     emit('guardado');
     visible.value = false;
   } catch (e) {
@@ -51,7 +59,7 @@ async function guardar() {
   <Dialog
     v-model:visible="visible"
     modal
-    header="Nuevo resultado"
+    :header="editando ? 'Editar resultado' : 'Nuevo resultado'"
     class="w-full max-w-lg"
     :closable="!guardando"
   >
@@ -125,7 +133,7 @@ async function guardar() {
         />
         <Button
           type="submit"
-          label="Crear resultado"
+          :label="editando ? 'Guardar cambios' : 'Crear resultado'"
           :loading="guardando"
           data-test="guardar-resultado"
         />

@@ -11,6 +11,7 @@ import { useToast } from 'primevue/usetoast';
 import { computed, reactive, ref, watch } from 'vue';
 import {
   crearAvance,
+  editarAvance,
   eliminarAvance,
   eliminarEvidencia,
   enviarAvance,
@@ -77,6 +78,8 @@ const form = reactive({ valor: null as number | null, fechaCorte: hoy, descripci
 const enviado = ref(false);
 const errorServidor = ref<string | null>(null);
 const guardando = ref(false);
+/** Si hay id, el formulario superior edita ese borrador/observado en lugar de crear. */
+const editandoId = ref<string | null>(null);
 
 const ESTADOS: Record<EstadoAvance, { label: string; clases: string; icono: string }> = {
   BORRADOR: { label: 'Borrador', icono: 'pi pi-pencil', clases: 'bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-500/20' },
@@ -114,11 +117,28 @@ async function cargar() {
 watch(visible, (abierto) => {
   if (!abierto) return;
   Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
+  editandoId.value = null;
   enviado.value = false;
   errorServidor.value = null;
   avances.value = [];
   cargar();
 });
+
+function comenzarEdicion(a: Avance) {
+  editandoId.value = a.id;
+  form.valor = a.valorReportado;
+  form.fechaCorte = a.fechaCorte.slice(0, 10);
+  form.descripcion = a.descripcion ?? '';
+  enviado.value = false;
+  errorServidor.value = null;
+}
+
+function cancelarEdicion() {
+  editandoId.value = null;
+  Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
+  enviado.value = false;
+  errorServidor.value = null;
+}
 
 async function registrar() {
   enviado.value = true;
@@ -126,15 +146,26 @@ async function registrar() {
   if (Object.keys(errores.value).length || !props.objetivo) return;
   guardando.value = true;
   try {
-    const nuevo = await crearAvance(props.proyectoId, {
-      ...(esIndicador.value ? { iovId: props.objetivo.id, valorReportado: form.valor! } : { actividadId: props.objetivo.id }),
-      fechaCorte: form.fechaCorte,
-      ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
-    });
-    avances.value = [nuevo, ...avances.value];
-    Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
-    enviado.value = false;
-    toast.add({ severity: 'success', summary: 'Avance guardado como borrador', detail: 'Adjunta su evidencia y envíalo a revisión.', life: 5000 });
+    if (editandoId.value) {
+      const actualizado = await editarAvance(props.proyectoId, editandoId.value, {
+        ...(esIndicador.value && form.valor !== null ? { valorReportado: form.valor } : {}),
+        fechaCorte: form.fechaCorte,
+        descripcion: form.descripcion.trim() || undefined,
+      });
+      actualizar(actualizado);
+      cancelarEdicion();
+      toast.add({ severity: 'success', summary: 'Avance actualizado', life: 4000 });
+    } else {
+      const nuevo = await crearAvance(props.proyectoId, {
+        ...(esIndicador.value ? { iovId: props.objetivo.id, valorReportado: form.valor! } : { actividadId: props.objetivo.id }),
+        fechaCorte: form.fechaCorte,
+        ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
+      });
+      avances.value = [nuevo, ...avances.value];
+      Object.assign(form, { valor: null, fechaCorte: hoy, descripcion: '' });
+      enviado.value = false;
+      toast.add({ severity: 'success', summary: 'Avance guardado como borrador', detail: 'Adjunta su evidencia y envíalo a revisión.', life: 5000 });
+    }
   } catch (e) {
     errorServidor.value = mensajeDeError(e, 'No se pudo guardar el avance.');
   } finally {
@@ -282,7 +313,7 @@ const valorTexto = (a: Avance) =>
       @submit.prevent="registrar"
     >
       <h3 class="mb-3 text-sm font-semibold text-slate-700">
-        Registrar avance
+        {{ editandoId ? 'Editar avance' : 'Registrar avance' }}
       </h3>
       <Message
         v-if="errorServidor"
@@ -359,16 +390,28 @@ const valorTexto = (a: Avance) =>
       </div>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs text-slate-500">
-          Se guarda como borrador. Después adjunta la evidencia y envíalo.
+          {{ editandoId ? 'Guarda los cambios del avance seleccionado.' : 'Se guarda como borrador. Después adjunta la evidencia y envíalo.' }}
         </p>
-        <Button
-          type="submit"
-          label="Guardar borrador"
-          icon="pi pi-save"
-          size="small"
-          :loading="guardando"
-          data-test="guardar-borrador"
-        />
+        <div class="flex gap-2">
+          <Button
+            v-if="editandoId"
+            type="button"
+            label="Cancelar"
+            severity="secondary"
+            text
+            size="small"
+            :disabled="guardando"
+            @click="cancelarEdicion"
+          />
+          <Button
+            type="submit"
+            :label="editandoId ? 'Guardar cambios' : 'Guardar borrador'"
+            icon="pi pi-save"
+            size="small"
+            :loading="guardando"
+            data-test="guardar-borrador"
+          />
+        </div>
       </div>
     </form>
 
@@ -541,6 +584,16 @@ const valorTexto = (a: Avance) =>
           >
             {{ a.evidencias.length ? 'Sus evidencias están anuladas: adjunta una válida para reenviarlo.' : 'Adjunta al menos una evidencia para poder enviarlo.' }}
           </span>
+          <Button
+            v-if="a.estado === 'BORRADOR' || a.estado === 'OBSERVADO'"
+            label="Editar datos"
+            icon="pi pi-pencil"
+            severity="secondary"
+            text
+            size="small"
+            data-test="editar-avance"
+            @click="comenzarEdicion(a)"
+          />
           <Button
             v-if="a.estado === 'BORRADOR'"
             label="Eliminar"

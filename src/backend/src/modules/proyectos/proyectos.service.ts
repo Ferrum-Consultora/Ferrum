@@ -10,6 +10,7 @@ import type { UsuarioAutenticado } from '../auth/types/auth.types';
 import { CreateProyectoDto } from './dto/create-proyecto.dto';
 import { RegistrarPresupuestoDto } from './dto/registrar-presupuesto.dto';
 import { UpdateEstadoProyectoDto } from './dto/update-estado-proyecto.dto';
+import { UpdateProyectoDto } from './dto/update-proyecto.dto';
 import { ListarProyectosDto } from './dto/listar-proyectos.dto';
 import { ESTADOS_PROYECTO, Proyecto, type EstadoProyecto } from './entities/proyecto.entity';
 import { RolUsuario } from './entities/usuario.entity';
@@ -47,6 +48,8 @@ export class ProyectosService {
       nombre: dto.nombre.trim(),
       fechaInicio: dto.fechaInicio,
       fechaFin: dto.fechaFin,
+      descripcion: dto.descripcion?.trim() || null,
+      objetivoGeneral: dto.objetivoGeneral?.trim() || null,
       estado: 'PLANIFICACION',
       presupuestoTotal: '0.00',
       moneda: 'BOB',
@@ -212,6 +215,45 @@ export class ProyectosService {
     });
     if (!proyecto) throw new NotFoundException('El proyecto no existe.');
     return proyecto;
+  }
+
+  /** Actualiza nombre, fechas, descripción y objetivo general. No admite proyecto cerrado. */
+  async actualizar(id: string, dto: UpdateProyectoDto): Promise<Proyecto> {
+    const proyecto = await this.obtenerPorId(id);
+    if (proyecto.estado === 'CERRADO') {
+      throw new UnprocessableEntityException(
+        'Un proyecto cerrado no admite cambios en su información (RN-09).',
+      );
+    }
+
+    const inicio = dto.fechaInicio ?? proyecto.fechaInicio;
+    const fin = dto.fechaFin ?? proyecto.fechaFin;
+    if (fin < inicio) {
+      throw new UnprocessableEntityException('fechaFin no puede ser anterior a fechaInicio');
+    }
+
+    if (dto.nombre !== undefined) proyecto.nombre = dto.nombre.trim();
+    if (dto.fechaInicio !== undefined) proyecto.fechaInicio = dto.fechaInicio;
+    if (dto.fechaFin !== undefined) proyecto.fechaFin = dto.fechaFin;
+    if (dto.descripcion !== undefined) {
+      proyecto.descripcion = dto.descripcion?.trim() ? dto.descripcion.trim() : null;
+    }
+    if (dto.objetivoGeneral !== undefined) {
+      proyecto.objetivoGeneral = dto.objetivoGeneral?.trim() ? dto.objetivoGeneral.trim() : null;
+    }
+
+    return this.proyectos.save(proyecto);
+  }
+
+  /** Soft-delete: el proyecto deja de listarse y no se puede abrir. */
+  async eliminar(id: string): Promise<void> {
+    const proyecto = await this.obtenerPorId(id);
+    if (proyecto.estado === 'CERRADO') {
+      throw new UnprocessableEntityException(
+        'Un proyecto cerrado no se puede eliminar (RN-09). Archívalo dejándolo cerrado.',
+      );
+    }
+    await this.proyectos.softRemove(proyecto);
   }
 
   async actualizarEstado(id: string, dto: UpdateEstadoProyectoDto): Promise<Proyecto> {

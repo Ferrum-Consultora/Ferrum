@@ -6,7 +6,7 @@ import type { RespuestaSesion, RolApi } from '@/api/auth';
 /**
  * Roles del sistema:
  * - administrador: usuarios, proyectos, marco lógico y paneles (MIS/DSS).
- * - supervisor: operativo-supervisor; presupuesto, desembolsos y reportes (ERP).
+ * - supervisor: consulta presupuestos/desembolsos (lectura) y genera reportes; no registra gastos.
  * - tecnico: técnico de campo; actividades y avances (TPS).
  */
 export type Rol = 'administrador' | 'supervisor' | 'tecnico';

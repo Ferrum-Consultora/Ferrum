@@ -7,11 +7,19 @@ import Message from 'primevue/message';
 import Textarea from 'primevue/textarea';
 import { useToast } from 'primevue/usetoast';
 import { computed, reactive, ref, watch } from 'vue';
-import { crearObjetivo } from '@/api/objetivos';
+import {
+  actualizarObjetivo,
+  crearObjetivo,
+  type ObjetivoEspecifico,
+} from '@/api/objetivos';
 import type { ProblemDetails } from '@/api/proyectos';
 import { mensajeDeError } from '@/utils/errores';
 
-const props = defineProps<{ proyectoId: string; sugerencia: string }>();
+const props = defineProps<{
+  proyectoId: string;
+  sugerencia: string;
+  inicial?: ObjetivoEspecifico | null;
+}>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ guardado: [] }>();
 
@@ -19,11 +27,12 @@ const toast = useToast();
 const form = reactive({ codigo: '', descripcion: '' });
 const enviado = ref(false);
 const guardando = ref(false);
+const editando = computed(() => !!props.inicial);
 
 watch(visible, (abierto) => {
   if (!abierto) return;
-  form.codigo = props.sugerencia;
-  form.descripcion = '';
+  form.codigo = props.inicial?.codigo ?? props.sugerencia;
+  form.descripcion = props.inicial?.descripcion ?? '';
   enviado.value = false;
 });
 
@@ -47,14 +56,13 @@ async function guardar() {
   if (errores.value.codigo || errores.value.descripcion) return;
   guardando.value = true;
   try {
-    await crearObjetivo(props.proyectoId, {
-      codigo: form.codigo.trim(),
-      descripcion: form.descripcion.trim(),
-    });
+    const dto = { codigo: form.codigo.trim(), descripcion: form.descripcion.trim() };
+    if (props.inicial) await actualizarObjetivo(props.proyectoId, props.inicial.id, dto);
+    else await crearObjetivo(props.proyectoId, dto);
     toast.add({
       severity: 'success',
-      summary: 'Objetivo registrado',
-      detail: `Se guardó el objetivo ${form.codigo.trim()}.`,
+      summary: editando.value ? 'Objetivo actualizado' : 'Objetivo registrado',
+      detail: `Se guardó el objetivo ${dto.codigo}.`,
       life: 4000,
     });
     emit('guardado');
@@ -85,7 +93,7 @@ async function guardar() {
   <Dialog
     v-model:visible="visible"
     modal
-    header="Nuevo Objetivo Específico"
+    :header="editando ? 'Editar Objetivo Específico' : 'Nuevo Objetivo Específico'"
     class="w-full max-w-lg"
     :closable="!guardando"
   >
@@ -155,7 +163,7 @@ async function guardar() {
         />
         <Button
           type="submit"
-          label="Crear objetivo"
+          :label="editando ? 'Guardar cambios' : 'Crear objetivo'"
           :loading="guardando"
           data-test="guardar-objetivo"
         />

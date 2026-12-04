@@ -2,11 +2,13 @@
 import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
 import Tag from 'primevue/tag';
+import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import { computed, ref } from 'vue';
 import {
   cambiarEstadoActividad,
   cambiarEstadoTarea,
+  eliminarTarea,
   marcarSesion,
   type Actividad,
   type EstadoActividad,
@@ -28,6 +30,8 @@ const props = defineProps<{
   proyectoId: string;
   /** Administrador o técnico responsable de esta actividad, con el proyecto abierto. */
   puedeOperar: boolean;
+  /** Administrador planificando: editar/eliminar la actividad. */
+  puedePlanificar?: boolean;
   nombreResponsable?: string;
   equipo: TecnicoProyecto[];
   usuarioId?: string | null;
@@ -35,9 +39,10 @@ const props = defineProps<{
   /** SGP-82: es el técnico responsable de la actividad, con el proyecto abierto. */
   puedeRegistrarAvance?: boolean;
 }>();
-const emit = defineEmits<{ cambio: []; avances: []; historial: [] }>();
+const emit = defineEmits<{ cambio: []; avances: []; historial: []; editar: []; eliminar: [] }>();
 
 const toast = useToast();
+const confirm = useConfirm();
 const trabajando = ref(false);
 const avance = ref<number | null>(null);
 const dialogoTarea = ref(false);
@@ -49,6 +54,17 @@ const estadosTarea = { PENDIENTE: 'Pendiente', EN_CURSO: 'En curso', COMPLETADA:
 function abrirTarea(tarea: Tarea | null = null) {
   tareaSeleccionada.value = tarea;
   dialogoTarea.value = true;
+}
+
+function pedirEliminarTarea(t: Tarea) {
+  confirm.require({
+    header: 'Eliminar tarea',
+    message: `¿Eliminar la tarea «${t.nombre}»?`,
+    icon: 'pi pi-exclamation-triangle',
+    rejectProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+    acceptProps: { label: 'Eliminar', severity: 'danger' },
+    accept: () => ejecutar(() => eliminarTarea(props.proyectoId, t.id), 'No se pudo eliminar la tarea'),
+  });
 }
 
 const ESTADOS: Record<EstadoActividad, { label: string; icono: string; clases: string }> = {
@@ -122,7 +138,7 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
           {{ actividad.nombre }}
         </h4>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <Button
           :label="puedeRegistrarAvance ? 'Registrar avance' : 'Avances'"
           :icon="puedeRegistrarAvance ? 'pi pi-upload' : 'pi pi-folder-open'"
@@ -144,6 +160,28 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
           data-test="ver-historial-actividad"
           @click="emit('historial')"
         />
+        <template v-if="puedePlanificar">
+          <Button
+            icon="pi pi-pencil"
+            size="small"
+            severity="secondary"
+            text
+            rounded
+            aria-label="Editar actividad"
+            data-test="editar-actividad"
+            @click="emit('editar')"
+          />
+          <Button
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            text
+            rounded
+            aria-label="Eliminar actividad"
+            data-test="eliminar-actividad"
+            @click="emit('eliminar')"
+          />
+        </template>
         <Tag
           :value="estado.label"
           :icon="estado.icono"
@@ -352,6 +390,18 @@ const tareaVencida = (t: Tarea) => t.estado !== 'COMPLETADA' && !!t.fechaLimite 
             :disabled="trabajando"
             data-test="editar-tarea"
             @click="abrirTarea(t)"
+          />
+          <Button
+            v-if="puedeEditarTarea(t)"
+            icon="pi pi-trash"
+            size="small"
+            severity="danger"
+            text
+            rounded
+            :disabled="trabajando"
+            :aria-label="`Eliminar ${t.nombre}`"
+            data-test="eliminar-tarea"
+            @click="pedirEliminarTarea(t)"
           />
           <span
             v-if="t.fechaLimite"

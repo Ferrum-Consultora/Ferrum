@@ -135,14 +135,61 @@ export async function crearResultado(proyectoId: string, dto: NuevoResultado): P
   return data;
 }
 
+export async function editarResultado(
+  proyectoId: string,
+  resultadoId: string,
+  dto: Partial<NuevoResultado> & { peso?: number },
+): Promise<Resultado> {
+  const { data } = await http.patch<Resultado>(`${base(proyectoId)}/resultados/${resultadoId}`, dto);
+  return data;
+}
+
+export async function eliminarResultado(proyectoId: string, resultadoId: string): Promise<void> {
+  await http.delete(`${base(proyectoId)}/resultados/${resultadoId}`);
+}
+
 export async function crearIndicador(proyectoId: string, resultadoId: string, dto: NuevoIndicador): Promise<Indicador> {
   const { data } = await http.post<Indicador>(`${base(proyectoId)}/resultados/${resultadoId}/indicadores`, dto);
   return data;
 }
 
+export async function editarIndicador(
+  proyectoId: string,
+  resultadoId: string,
+  indicadorId: string,
+  dto: Partial<NuevoIndicador>,
+): Promise<Indicador> {
+  const { data } = await http.patch<Indicador>(
+    `${base(proyectoId)}/resultados/${resultadoId}/indicadores/${indicadorId}`,
+    dto,
+  );
+  return data;
+}
+
+export async function eliminarIndicador(
+  proyectoId: string,
+  resultadoId: string,
+  indicadorId: string,
+): Promise<void> {
+  await http.delete(`${base(proyectoId)}/resultados/${resultadoId}/indicadores/${indicadorId}`);
+}
+
 export async function crearActividad(proyectoId: string, resultadoId: string, dto: NuevaActividad): Promise<Actividad> {
   const { data } = await http.post<Actividad>(`${base(proyectoId)}/resultados/${resultadoId}/actividades`, dto);
   return data;
+}
+
+export async function editarActividad(
+  proyectoId: string,
+  actividadId: string,
+  dto: Partial<Omit<NuevaActividad, 'sesiones' | 'tipoCronograma'>>,
+): Promise<Actividad> {
+  const { data } = await http.patch<Actividad>(`${base(proyectoId)}/actividades/${actividadId}`, dto);
+  return data;
+}
+
+export async function eliminarActividad(proyectoId: string, actividadId: string): Promise<void> {
+  await http.delete(`${base(proyectoId)}/actividades/${actividadId}`);
 }
 
 /** Actividad continua: el técnico responsable indica estado y avance (0–100). */
@@ -195,4 +242,8 @@ export interface DatosTarea {
 export async function editarTarea(proyectoId: string, tareaId: string, dto: Partial<DatosTarea> & { estado?: EstadoTarea }): Promise<Tarea> {
   const { data } = await http.patch<Tarea>(`${base(proyectoId)}/tareas/${tareaId}`, dto);
   return data;
+}
+
+export async function eliminarTarea(proyectoId: string, tareaId: string): Promise<void> {
+  await http.delete(`${base(proyectoId)}/tareas/${tareaId}`);
 }

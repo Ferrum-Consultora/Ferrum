@@ -5,10 +5,21 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import Skeleton from 'primevue/skeleton';
 import Tag from 'primevue/tag';
+import { useConfirm } from 'primevue/useconfirm';
+import { useToast } from 'primevue/usetoast';
 import { computed, ref, watch } from 'vue';
 import { obtenerEquipo, type TecnicoProyecto } from '@/api/equipo';
-import { obtenerMarcoLogico, type ArbolMarcoLogico, type Resultado } from '@/api/marcoLogico';
-import { obtenerObjetivos, type ObjetivoEspecifico } from '@/api/objetivos';
+import {
+  eliminarActividad,
+  eliminarIndicador,
+  eliminarResultado,
+  obtenerMarcoLogico,
+  type Actividad,
+  type ArbolMarcoLogico,
+  type Indicador,
+  type Resultado,
+} from '@/api/marcoLogico';
+import { eliminarObjetivo, obtenerObjetivos, type ObjetivoEspecifico } from '@/api/objetivos';
 import type { EstadoProyecto } from '@/api/proyectos';
 import ActividadDialog from '@/components/marco-logico/ActividadDialog.vue';
 import BarraAvance from '@/components/marco-logico/BarraAvance.vue';
@@ -27,6 +38,8 @@ import { ESTADOS_PROYECTO } from './estadoProyecto';
  */
 const props = defineProps<{ id: string }>();
 const auth = useAuthStore();
+const confirm = useConfirm();
+const toast = useToast();
 
 const arbol = ref<ArbolMarcoLogico | null>(null);
 const objetivos = ref<ObjetivoEspecifico[]>([]);
@@ -39,6 +52,10 @@ const dialogoResultado = ref(false);
 const dialogoIndicador = ref(false);
 const dialogoActividad = ref(false);
 const seleccionado = ref<Resultado | null>(null);
+const objetivoEditando = ref<ObjetivoEspecifico | null>(null);
+const resultadoEditando = ref<Resultado | null>(null);
+const indicadorEditando = ref<Indicador | null>(null);
+const actividadEditando = ref<Actividad | null>(null);
 
 const esAdministrador = computed(() => auth.role === 'administrador');
 /** El Técnico solo recibe las actividades que tiene a su cargo. */
@@ -108,13 +125,83 @@ const siguienteActividad = computed(() => {
   return r ? `A.${numeroDe(r.codigo)}.${r.actividades.length + 1}` : '';
 });
 
-function abrirIndicador(r: Resultado) {
+function abrirIndicador(r: Resultado, i: Indicador | null = null) {
   seleccionado.value = r;
+  indicadorEditando.value = i;
   dialogoIndicador.value = true;
 }
-function abrirActividad(r: Resultado) {
+function abrirActividad(r: Resultado, a: Actividad | null = null) {
   seleccionado.value = r;
+  actividadEditando.value = a;
   dialogoActividad.value = true;
+}
+function abrirObjetivo(o: ObjetivoEspecifico | null = null) {
+  objetivoEditando.value = o;
+  dialogoObjetivo.value = true;
+}
+function abrirResultado(r: Resultado | null = null) {
+  resultadoEditando.value = r;
+  dialogoResultado.value = true;
+}
+
+/** Al cerrar un diálogo de creación/edición, limpia el registro en edición. */
+watch(dialogoObjetivo, (v) => { if (!v) objetivoEditando.value = null; });
+watch(dialogoResultado, (v) => { if (!v) resultadoEditando.value = null; });
+watch(dialogoIndicador, (v) => { if (!v) indicadorEditando.value = null; });
+watch(dialogoActividad, (v) => { if (!v) actividadEditando.value = null; });
+
+function pedirEliminar(titulo: string, mensaje: string, accion: () => Promise<void>) {
+  confirm.require({
+    header: titulo,
+    message: mensaje,
+    icon: 'pi pi-exclamation-triangle',
+    rejectProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+    acceptProps: { label: 'Eliminar', severity: 'danger' },
+    accept: async () => {
+      try {
+        await accion();
+        toast.add({ severity: 'success', summary: 'Eliminado', life: 3000 });
+        await recargar();
+        await cargarObjetivos();
+      } catch (e) {
+        toast.add({
+          severity: 'error',
+          summary: 'No se pudo eliminar',
+          detail: mensajeDeError(e),
+          life: 6000,
+        });
+      }
+    },
+  });
+}
+
+function eliminarOe(o: ObjetivoEspecifico) {
+  pedirEliminar(
+    'Eliminar objetivo',
+    `¿Eliminar el objetivo ${o.codigo}?`,
+    () => eliminarObjetivo(props.id, o.id),
+  );
+}
+function eliminarRes(r: Resultado) {
+  pedirEliminar(
+    'Eliminar resultado',
+    `¿Eliminar ${r.codigo}? Debe estar vacío (sin indicadores ni actividades).`,
+    () => eliminarResultado(props.id, r.id),
+  );
+}
+function eliminarIov(r: Resultado, i: Indicador) {
+  pedirEliminar(
+    'Eliminar indicador',
+    `¿Eliminar ${i.codigo}? No debe tener actividades ni avances asociados.`,
+    () => eliminarIndicador(props.id, r.id, i.id),
+  );
+}
+function eliminarAct(a: Actividad) {
+  pedirEliminar(
+    'Eliminar actividad',
+    `¿Eliminar ${a.codigo}? No debe tener tareas ni avances asociados.`,
+    () => eliminarActividad(props.id, a.id),
+  );
 }
 
 watch(() => props.id, () => cargar(), { immediate: true });
@@ -310,7 +397,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
             icon="pi pi-plus"
             size="small"
             data-test="nuevo-objetivo"
-            @click="dialogoObjetivo = true"
+            @click="abrirObjetivo()"
           />
         </div>
         <DataTable
@@ -329,6 +416,34 @@ watch(() => props.id, () => cargar(), { immediate: true });
             field="descripcion"
             header="Descripción"
           />
+          <Column
+            v-if="puedeEditar"
+            header="Acciones"
+            style="width: 8rem"
+          >
+            <template #body="{ data }">
+              <Button
+                icon="pi pi-pencil"
+                severity="secondary"
+                text
+                rounded
+                size="small"
+                :aria-label="`Editar ${data.codigo}`"
+                data-test="editar-objetivo"
+                @click="abrirObjetivo(data)"
+              />
+              <Button
+                icon="pi pi-trash"
+                severity="danger"
+                text
+                rounded
+                size="small"
+                :aria-label="`Eliminar ${data.codigo}`"
+                data-test="eliminar-objetivo"
+                @click="eliminarOe(data)"
+              />
+            </template>
+          </Column>
           <template #empty>
             <p class="py-4 text-center text-sm text-slate-500">
               {{ puedeEditar ? 'Todavía no hay objetivos. Crea el primero.' : 'Aún no se registraron objetivos específicos.' }}
@@ -346,7 +461,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
           icon="pi pi-plus"
           size="small"
           data-test="nuevo-resultado"
-          @click="dialogoResultado = true"
+          @click="abrirResultado()"
         />
       </div>
 
@@ -379,18 +494,26 @@ watch(() => props.id, () => cargar(), { immediate: true });
         @cambio="recargar"
         @agregar-indicador="abrirIndicador(r)"
         @agregar-actividad="abrirActividad(r)"
+        @editar-resultado="abrirResultado(r)"
+        @eliminar-resultado="eliminarRes(r)"
+        @editar-indicador="(i) => abrirIndicador(r, i)"
+        @eliminar-indicador="(i) => eliminarIov(r, i)"
+        @editar-actividad="(a) => abrirActividad(r, a)"
+        @eliminar-actividad="eliminarAct"
       />
 
       <ObjetivoEspecificoDialog
         v-model:visible="dialogoObjetivo"
         :proyecto-id="id"
         :sugerencia="siguienteObjetivo"
+        :inicial="objetivoEditando"
         @guardado="cargarObjetivos"
       />
       <ResultadoDialog
         v-model:visible="dialogoResultado"
         :proyecto-id="id"
         :sugerencia="siguienteResultado"
+        :inicial="resultadoEditando"
         @guardado="recargar"
       />
       <IndicadorDialog
@@ -400,6 +523,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
         :resultado-codigo="seleccionado?.codigo ?? ''"
         :sugerencia="siguienteIndicador"
         :equipo="equipo"
+        :inicial="indicadorEditando"
         @guardado="recargar"
       />
       <ActividadDialog
@@ -410,6 +534,7 @@ watch(() => props.id, () => cargar(), { immediate: true });
         :sugerencia="siguienteActividad"
         :equipo="equipo"
         :periodo="{ inicio: arbol.proyecto.fechaInicio, fin: arbol.proyecto.fechaFin }"
+        :inicial="actividadEditando"
         @guardado="recargar"
       />
     </template>

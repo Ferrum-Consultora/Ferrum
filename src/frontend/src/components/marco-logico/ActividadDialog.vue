@@ -9,7 +9,7 @@ import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import { computed, reactive, ref, watch } from 'vue';
 import type { TecnicoProyecto } from '@/api/equipo';
-import { crearActividad, type TipoCronograma } from '@/api/marcoLogico';
+import { crearActividad, editarActividad, type Actividad, type TipoCronograma } from '@/api/marcoLogico';
 import { formatoFecha } from '@/utils/formato';
 import { mensajeDeError } from '@/utils/errores';
 
@@ -21,9 +21,11 @@ const props = defineProps<{
   equipo: TecnicoProyecto[];
   /** Periodo del proyecto: las fechas de la actividad deben quedar dentro. */
   periodo: { inicio: string; fin: string };
+  inicial?: Actividad | null;
 }>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ guardado: [] }>();
+const editando = computed(() => !!props.inicial);
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const TIPOS = [
@@ -51,10 +53,26 @@ const errorServidor = ref<string | null>(null);
 
 watch(visible, (abierto) => {
   if (!abierto) return;
-  Object.assign(form, {
-    codigo: props.sugerencia, nombre: '', descripcion: '', tipo: 'CONTINUO', fechaInicio: props.periodo.inicio,
-    fechaFin: props.periodo.fin, responsableId: null, meta: null, unidadMeta: '', fuentes: '', sesionesTexto: '',
-  });
+  if (props.inicial) {
+    Object.assign(form, {
+      codigo: props.inicial.codigo,
+      nombre: props.inicial.nombre,
+      descripcion: props.inicial.descripcion ?? '',
+      tipo: props.inicial.tipoCronograma,
+      fechaInicio: props.inicial.fechaInicio,
+      fechaFin: props.inicial.fechaFin,
+      responsableId: props.inicial.responsableId,
+      meta: props.inicial.metaCuantitativa,
+      unidadMeta: props.inicial.unidadMeta ?? '',
+      fuentes: props.inicial.fuentesVerificacion ?? '',
+      sesionesTexto: '',
+    });
+  } else {
+    Object.assign(form, {
+      codigo: props.sugerencia, nombre: '', descripcion: '', tipo: 'CONTINUO', fechaInicio: props.periodo.inicio,
+      fechaFin: props.periodo.fin, responsableId: null, meta: null, unidadMeta: '', fuentes: '', sesionesTexto: '',
+    });
+  }
   Object.assign(gen, { primera: '', cadaDias: 7, cantidad: 4 });
   enviado.value = false;
   errorServidor.value = null;
@@ -85,7 +103,7 @@ const errores = computed(() => {
   else if (form.fechaInicio < props.periodo.inicio || form.fechaFin > props.periodo.fin) {
     e.fechas = `Las fechas deben estar dentro del periodo del proyecto (${formatoFecha(props.periodo.inicio)} a ${formatoFecha(props.periodo.fin)}).`;
   }
-  if (form.tipo === 'DISCRETO') {
+  if (!editando.value && form.tipo === 'DISCRETO') {
     const mal = sesiones.value.find((s) => !FECHA.test(s));
     const fuera = sesiones.value.find((s) => s < form.fechaInicio || s > form.fechaFin);
     if (mal) e.sesiones = `"${mal}" no tiene el formato AAAA-MM-DD.`;
@@ -100,19 +118,33 @@ async function guardar() {
   if (Object.keys(errores.value).length > 0 || !props.resultadoId) return;
   guardando.value = true;
   try {
-    await crearActividad(props.proyectoId, props.resultadoId, {
-      codigo: form.codigo.trim(),
-      nombre: form.nombre.trim(),
-      ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
-      tipoCronograma: form.tipo,
-      fechaInicio: form.fechaInicio,
-      fechaFin: form.fechaFin,
-      ...(form.responsableId ? { responsableId: form.responsableId } : {}),
-      ...(form.meta === null ? {} : { metaCuantitativa: form.meta }),
-      ...(form.unidadMeta.trim() ? { unidadMeta: form.unidadMeta.trim() } : {}),
-      ...(form.fuentes.trim() ? { fuentesVerificacion: form.fuentes.trim() } : {}),
-      ...(form.tipo === 'DISCRETO' && sesiones.value.length ? { sesiones: sesiones.value } : {}),
-    });
+    if (props.inicial) {
+      await editarActividad(props.proyectoId, props.inicial.id, {
+        codigo: form.codigo.trim(),
+        nombre: form.nombre.trim(),
+        descripcion: form.descripcion.trim() || undefined,
+        fechaInicio: form.fechaInicio,
+        fechaFin: form.fechaFin,
+        responsableId: form.responsableId || undefined,
+        ...(form.meta === null ? {} : { metaCuantitativa: form.meta }),
+        unidadMeta: form.unidadMeta.trim() || undefined,
+        fuentesVerificacion: form.fuentes.trim() || undefined,
+      });
+    } else {
+      await crearActividad(props.proyectoId, props.resultadoId, {
+        codigo: form.codigo.trim(),
+        nombre: form.nombre.trim(),
+        ...(form.descripcion.trim() ? { descripcion: form.descripcion.trim() } : {}),
+        tipoCronograma: form.tipo,
+        fechaInicio: form.fechaInicio,
+        fechaFin: form.fechaFin,
+        ...(form.responsableId ? { responsableId: form.responsableId } : {}),
+        ...(form.meta === null ? {} : { metaCuantitativa: form.meta }),
+        ...(form.unidadMeta.trim() ? { unidadMeta: form.unidadMeta.trim() } : {}),
+        ...(form.fuentes.trim() ? { fuentesVerificacion: form.fuentes.trim() } : {}),
+        ...(form.tipo === 'DISCRETO' && sesiones.value.length ? { sesiones: sesiones.value } : {}),
+      });
+    }
     emit('guardado');
     visible.value = false;
   } catch (e) {
@@ -127,7 +159,7 @@ async function guardar() {
   <Dialog
     v-model:visible="visible"
     modal
-    :header="`Nueva actividad en ${resultadoCodigo}`"
+    :header="editando ? `Editar actividad · ${resultadoCodigo}` : `Nueva actividad en ${resultadoCodigo}`"
     class="w-full max-w-2xl"
     :closable="!guardando"
   >
@@ -190,7 +222,10 @@ async function guardar() {
         </Message>
       </div>
 
-      <div class="flex flex-col gap-1.5 sm:col-span-2">
+      <div
+        v-if="!editando"
+        class="flex flex-col gap-1.5 sm:col-span-2"
+      >
         <span
           id="act-tipo-label"
           class="text-sm font-medium text-slate-700"
@@ -211,6 +246,12 @@ async function guardar() {
             : 'Ocurre en fechas puntuales, por ejemplo talleres un día a la semana. El técnico marca cada sesión realizada.' }}
         </p>
       </div>
+      <p
+        v-else
+        class="sm:col-span-2 text-xs text-slate-500"
+      >
+        Tipo: {{ form.tipo === 'DISCRETO' ? 'Discreta (por sesiones)' : 'Continua' }}. El tipo no se puede cambiar al editar.
+      </p>
 
       <div class="flex flex-col gap-1.5">
         <label
@@ -253,9 +294,9 @@ async function guardar() {
         {{ errores.fechas }}
       </Message>
 
-      <!-- Sesiones de una actividad discreta -->
+      <!-- Sesiones de una actividad discreta (solo al crear) -->
       <fieldset
-        v-if="form.tipo === 'DISCRETO'"
+        v-if="!editando && form.tipo === 'DISCRETO'"
         class="rounded-lg border border-slate-200 p-3 sm:col-span-2"
         data-test="bloque-sesiones"
       >
@@ -434,7 +475,7 @@ async function guardar() {
         />
         <Button
           type="submit"
-          label="Crear actividad"
+          :label="editando ? 'Guardar cambios' : 'Crear actividad'"
           :loading="guardando"
           data-test="guardar-actividad"
         />

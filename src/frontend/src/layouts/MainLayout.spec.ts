@@ -39,14 +39,12 @@ describe('MainLayout', () => {
     expect(await montarComo('tecnico')).toEqual(['dashboard', 'proyectos', 'cronograma']);
   });
 
-  it('al supervisor le muestra Dashboard, Proyectos, Cronograma y Reportes; sin Finanzas, Usuarios ni Bitácora', async () => {
-    expect(await montarComo('supervisor')).toEqual(['dashboard', 'proyectos', 'cronograma', 'reportes']);
+  it('al supervisor le muestra Dashboard, Proyectos, Cronograma, Finanzas (lectura) y Reportes; sin Usuarios ni Bitácora', async () => {
+    expect(await montarComo('supervisor')).toEqual(['dashboard', 'proyectos', 'cronograma', 'desembolsos', 'reportes']);
   });
 
-  it('Finanzas es solo del Administrador: el Supervisor no entra ni por URL', async () => {
-    await montarComo('supervisor');
-    await router.push('/desembolsos');
-    expect(router.currentRoute.value.name).toBe('dashboard');
+  it('Finanzas: el Supervisor tiene acceso al módulo (lectura)', async () => {
+    expect(await montarComo('supervisor')).toContain('desembolsos');
   });
 
   it('Reportes es del Administrador y el Supervisor: el Técnico no entra ni por URL', async () => {

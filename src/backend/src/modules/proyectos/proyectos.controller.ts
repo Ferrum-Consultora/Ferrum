@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UsuarioActual } from '../../common/decorators/usuario-actual.decorator';
@@ -7,6 +7,7 @@ import { CreateProyectoDto } from './dto/create-proyecto.dto';
 import { ListarProyectosDto } from './dto/listar-proyectos.dto';
 import { RegistrarPresupuestoDto } from './dto/registrar-presupuesto.dto';
 import { UpdateEstadoProyectoDto } from './dto/update-estado-proyecto.dto';
+import { UpdateProyectoDto } from './dto/update-proyecto.dto';
 import { Proyecto } from './entities/proyecto.entity';
 import { RolUsuario } from './entities/usuario.entity';
 import { AlcanceProyecto } from './guards/alcance-proyecto.guard';
@@ -43,6 +44,22 @@ export class ProyectosController {
   @Get(':id')
   obtener(@Param('id', ParseUUIDPipe) id: string) {
     return this.proyectosService.obtenerPorId(id);
+  }
+
+  @Roles(RolUsuario.ADMINISTRADOR)
+  @Patch(':id')
+  actualizar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateProyectoDto,
+  ) {
+    return this.proyectosService.actualizar(id, dto);
+  }
+
+  @Roles(RolUsuario.ADMINISTRADOR)
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async eliminar(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.proyectosService.eliminar(id);
   }
 
   @Roles(RolUsuario.ADMINISTRADOR)

@@ -27,3 +27,19 @@ export async function crearObjetivo(
   const { data } = await http.post<ObjetivoEspecifico>(`/proyectos/${proyectoId}/objetivos`, dto);
   return data;
 }
+
+export async function actualizarObjetivo(
+  proyectoId: string,
+  objetivoId: string,
+  dto: Partial<NuevoObjetivoEspecifico>,
+): Promise<ObjetivoEspecifico> {
+  const { data } = await http.patch<ObjetivoEspecifico>(
+    `/proyectos/${proyectoId}/objetivos/${objetivoId}`,
+    dto,
+  );
+  return data;
+}
+
+export async function eliminarObjetivo(proyectoId: string, objetivoId: string): Promise<void> {
+  await http.delete(`/proyectos/${proyectoId}/objetivos/${objetivoId}`);
+}

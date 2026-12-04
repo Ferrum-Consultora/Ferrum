@@ -13,10 +13,24 @@ export interface CreateProyectoDto {
   /** Formato ISO `YYYY-MM-DD` (columna `date` en PostgreSQL). */
   fechaInicio: string;
   fechaFin: string;
+  descripcion?: string;
+  objetivoGeneral?: string;
 }
 
-export interface Proyecto extends CreateProyectoDto {
+export interface UpdateProyectoDto {
+  nombre?: string;
+  fechaInicio?: string;
+  fechaFin?: string;
+  descripcion?: string | null;
+  objetivoGeneral?: string | null;
+}
+
+export interface Proyecto {
   id: string;
+  codigo: string;
+  nombre: string;
+  fechaInicio: string;
+  fechaFin: string;
   descripcion: string | null;
   objetivoGeneral: string | null;
   /** NUMERIC(14,2) como texto ("850000.50") para no perder precisión. */
@@ -67,6 +81,15 @@ export async function crearProyecto(dto: CreateProyectoDto): Promise<Proyecto> {
 export async function obtenerProyecto(id: string): Promise<Proyecto> {
   const { data } = await http.get<Proyecto>(`/proyectos/${id}`);
   return data;
+}
+
+export async function actualizarProyecto(id: string, dto: UpdateProyectoDto): Promise<Proyecto> {
+  const { data } = await http.patch<Proyecto>(`/proyectos/${id}`, dto);
+  return data;
+}
+
+export async function eliminarProyecto(id: string): Promise<void> {
+  await http.delete(`/proyectos/${id}`);
 }
 
 export async function actualizarEstado(id: string, nuevoEstado: EstadoProyecto): Promise<Proyecto> {

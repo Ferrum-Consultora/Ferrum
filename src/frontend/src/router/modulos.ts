@@ -53,7 +53,7 @@ export const MODULOS: readonly Modulo[] = [
     titulo: 'Finanzas y Desembolsos',
     descripcion: 'Control presupuestario y registro de desembolsos.',
     icono: 'pi pi-dollar',
-    roles: ['administrador'],
+    roles: ['administrador', 'supervisor'],
     component: () => import('@/views/DesembolsosView.vue'),
   },
   {
